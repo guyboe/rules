@@ -1,23 +1,54 @@
 # Rules
 
-Python implementation choices are governed by the Rules store. Run
-`rules wake` at session start; it prints the active policy and version.
+Your policy is the Rules store:
+- The tool is `rules`
+- The store is in `~/development/rules`
+
+The policy governs every choice you make writing or refactoring code, and
+it outlives every session, compaction, model and vendor change. No project
+imports it or stores a copy: without it you write code that contradicts
+what was already decided.
+
+### At startup: activating the policy (mandatory)
+
+Run `rules wake` at session start, before any other rule about how to
+work, and follow the policy it prints, to the end of its output. It prints
+the store version too, so a stale store is visible.
+
+### While working: follow it, and check it before every commit (mandatory)
+
+Follow the active policy when writing or refactoring code.
+
+Before every commit run the policy check on the files the commit touches.
+The check is an agent reading the policy, not an external linter: OpenCode
+runs the `/rules/check` command; a bare agent runs `rules check` and
+follows the printed prompt over the same target. Fix or report every
+finding before committing.
+
+### When you need a rule explained: read the store
+
+`rules show` lists scopes with their policy counts; `rules show
+<scope|target|ID>` prints one scope's policies, the policies naming one
+target, or one policy by its permanent ID.
+
 For the grammar use `rules get rules.tx`, for symbol explanations
 `rules get python.glossary`, for interpretation `rules get semantics.md`.
-Never copy policy files into this repository.
 
-- Follow the active policy when writing or refactoring code.
-- Before every commit in this repository run the policy check on the files
-  a commit touches. The check is an agent reading the policy, not an
-  external linter: OpenCode runs the `/rules/check` command; a bare agent
-  runs `rules check` and follows the printed prompt over the same target.
-  Fix or report every finding before committing.
-- Edit the policy only when the user explicitly requests a persistent rule
-  change, and only in the store. Never persist incidental coding
-  discussion. Keep one rule per line. Start every rule line with its
-  permanent ID (never renumber). Reuse existing scopes and targets.
-  Keep python.glossary in sync and alphabetical. Replace superseded rules
-  instead of appending contradictions.
-- After a rule change run `rules validate`.
-- If `rules` is missing, say so and stop. Do not write code without the
-  policy. `rules init` prints the install block.
+### When the policy must change: only on request, only in the store
+
+Edit it only when the user explicitly requests a persistent rule change,
+and only in the store. Never persist incidental coding discussion, and
+never copy policy files into the project.
+
+Keep one rule per line, and reuse existing scopes and targets. Start every
+rule line with its permanent ID, never renumber. Keep `python.glossary` in
+sync and alphabetical. Replace superseded rules instead of appending
+contradictions: a policy without a glossary record, and a record without a
+policy, are both errors.
+
+After a rule change run `rules validate`.
+
+### If `rules` is missing: say so and stop
+
+Do not write code without the policy. `rules init` prints the install
+block.
