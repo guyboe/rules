@@ -18,6 +18,7 @@ established_it_abbreviation — a de-facto term, such as url, id, db, api, or ht
 explains_non_obvious_constraint — the comment states a constraint, unit, side effect, or outside reference the code cannot express
 functions — plain free functions, allowed as stateless leaves and not as owners of state or lifecycle
 getattr_or_dict_get — dynamic lookup used where the field is statically known
+magic_constants — a constant value embedded in code as a bare literal, such as 86400 or 0.21, instead of a named constant defined in the module's dedicated constants block
 manipulating_filesystem_paths — joining, splitting, resolving, or testing filesystem paths
 multi_word_names — a compound name, such as notification_count
 naming_variables — choosing the name of a variable
