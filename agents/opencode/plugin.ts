@@ -1,0 +1,264 @@
+/**
+ * OpenCode plugin: Rules policy integration.
+ *
+ * - Runs `rules wake` once per process and injects a short status note into
+ *   every model dispatch (session context hook).
+ * - Gates `shell` tool calls whose command is a `git commit`: the commit is
+ *   blocked until the agent posts a policy-check report covering every
+ *   changed Python file, one line per file, skips forbidden.
+ *
+ * Helpers `listPyFiles`, `fingerprint`, and `parseReport` are exported for
+ * tests; importing this module has no side effects.
+ */
+
+import { Plugin } from "./define.ts"
+import { createHash } from "node:crypto"
+import { readFileSync, realpathSync } from "node:fs"
+import { dirname, join } from "node:path"
+
+/** Git runner injected by the plugin and by tests: async `git -C root ...` returning stdout. */
+export type Git = (root: string, ...args: string[]) => Promise<string>
+
+const PY = ".py"
+const REPORT_HEADER_PREFIX = "rules-check-report "
+const FINGERPRINT_LENGTH = 12
+const WAKE_TTL_MS = 10 * 60 * 1000
+
+export function pluginRoot(): string {
+  try {
+    return dirname(dirname(realpathSync(import.meta.path)))
+  } catch {
+    return process.cwd()
+  }
+}
+
+export function rulesBin(root: string): string {
+  const candidate = join(root, "bin", "rules")
+  try {
+    return realpathSync(candidate)
+  } catch {
+    return "rules"
+  }
+}
+
+export function isCommitCommand(command: string): boolean {
+  return /^\s*(?:\w+=\S+\s+)*git(?:\s+-\S+\s+\S+)*\s+commit\b/.test(command)
+}
+
+/** Files whose change a commit would carry: modified and added `.py` paths, deletions excluded. */
+export async function listPyFiles(git: Git, root: string): Promise<string[]> {
+  const status = await git(root, "diff", "--name-status", "HEAD").catch(() => "")
+  const untracked = await git(root, "ls-files", "--others", "--exclude-standard").catch(() => "")
+  const names = [...status.split("\n"), ...untracked.split("\n")]
+  const out = new Set<string>()
+  for (const raw of names) {
+    if (!raw.trim()) continue
+    const line = raw.trim()
+    const status = line.slice(0, 1)
+    const path = status === "" ? line : line.slice(1).trim()
+    if (status === "D" || !path.endsWith(PY)) continue
+    out.add(path)
+  }
+  return [...out].sort()
+}
+
+/** First 12 hex chars of the sha256 over sorted `path\0sha256(content)\0` records. */
+export async function fingerprint(
+  files: string[],
+  digest: (path: string) => Promise<string>,
+): Promise<string> {
+  const h = createHash("sha256")
+  for (const path of [...files].sort()) {
+    h.update(path)
+    h.update("\0")
+    h.update(await digest(path))
+    h.update("\0")
+  }
+  return h.digest("hex").slice(0, FINGERPRINT_LENGTH)
+}
+
+export interface ReportResult {
+  ok: boolean
+  missing: string[]
+  invalid: string[]
+}
+
+const LINE_RE = /^(\S[^:]*): (OK|[A-Z]{2}\d{4}(?:, [A-Z]{2}\d{4})*(?: — .*)?)$/
+
+/** A report passes when the header names the current hash and every listed file has exactly one recognized line. */
+export function parseReport(text: string, files: string[], hash: string): ReportResult {
+  const lines = text
+    .split("\n")
+    .map(l => l.trim())
+    .filter(l => l !== "")
+  const header = lines.find(l => l.startsWith(REPORT_HEADER_PREFIX))
+  if (!header || header.slice(REPORT_HEADER_PREFIX.length).trim() !== hash) {
+    return { ok: false, missing: [], invalid: [`report header for ${hash} not found`] }
+  }
+  const body = lines.filter(l => l !== header)
+  const seen = new Set<string>()
+  const invalid: string[] = []
+  for (const line of body) {
+    const m = LINE_RE.exec(line)
+    if (!m) continue
+    const path = m[1].trim()
+    if (files.includes(path) && !seen.has(path)) seen.add(path)
+    else invalid.push(line)
+  }
+  const missing = files.filter(f => !seen.has(f))
+  return { ok: missing.length === 0 && invalid.length === 0, missing, invalid }
+}
+
+function reportBlock(
+  files: string[],
+  hash: string,
+  protocol: string,
+): string {
+  const list = files.map(f => `  ${f}`).join("\n")
+  return [
+    "COMMIT BLOCKED by the Rules policy: the check did not cover every changed Python file.",
+    `Changed .py files (${files.length}):`,
+    list,
+    "Run the policy check over ALL of them now: `rules wake` gives the policy; judge each file against every rule that applies (glossary conditions) and fix the violations.",
+    "Then post the report in your next message in EXACTLY this shape, one line per file, all files, no omissions:",
+    `rules-check-report ${hash}`,
+    `  <path>: OK`,
+    `  <path>: ID0001, ID0002 — what and why`,
+    `The gate compares the hash ${hash}; a report for an earlier state fails. After the report, commit again.`,
+    protocol,
+  ].join("\n")
+}
+
+const state = {
+  wakeRun: null as { at: number; version: string } | null,
+  verified: new Set<string>(),
+}
+
+async function runWake(root: string): Promise<string> {
+  const bin = rulesBin(pluginRoot())
+  const proc = Bun.spawn([bin, "wake"], { stdout: "pipe", stderr: "pipe" })
+  const [out, err, code] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ])
+  if (code !== 0) return `Rules store NOT activated: ${bin} wake failed (${err.trim() || code})`
+  state.wakeRun = { at: Date.now(), version: out.split("\n")[0]?.trim() ?? "" }
+  return `Rules policy active (${state.wakeRun.version}). Wake already ran; do NOT run \`rules wake\` again. Commits are gated: before \`git commit\`, run the policy check over every changed Python file and post the rules-check-report. Details via \`rules show\`, \`rules get\`.`
+}
+
+function wakeNote(): string {
+  if (!state.wakeRun) {
+    return `Rules store NOT activated: \`rules wake\` has not run in this session. Say so and stop code work until it succeeds.`
+  }
+  if (Date.now() - state.wakeRun.at > WAKE_TTL_MS) {
+    return `Rules policy is stale (loaded ${new Date(state.wakeRun.at).toISOString()}); run \`rules wake\` to refresh before committing.`
+  }
+  return `Rules policy active (${state.wakeRun.version}). Wake already ran; do NOT run \`rules wake\` again. Commits are gated: before \`git commit\`, run the policy check over every changed Python file and post the rules-check-report. Details via \`rules show\`, \`rules get\`.`
+}
+
+export default Plugin.define({
+  id: "rules",
+  async setup(ctx: any) {
+    const project = ctx.location?.project ?? ctx.directory ?? process.cwd()
+
+    const controller = new AbortController()
+    void (async () => {
+      for await (const event of ctx.event.subscribe({
+        types: ["session.created"],
+        signal: controller.signal,
+      })) {
+        if (!state.wakeRun || Date.now() - state.wakeRun.at > WAKE_TTL_MS) await runWake(project)
+      }
+    })()
+
+    await ctx.session.hook("context", (event: any) => {
+      event.system.push({
+        type: "text",
+        text: wakeNote(),
+      })
+    })
+
+    await ctx.tool.hook("execute.before", async (event: any) => {
+      if (event.tool !== "shell") return
+      const command = String(event.input?.command ?? "")
+      if (!isCommitCommand(command)) return
+
+      const root = project
+      const git: Git = async (r: string, ...args: string[]) => {
+        const proc = Bun.spawn(["git", "-C", r, ...args], { stdout: "pipe", stderr: "pipe" })
+        const [out, err, code] = await Promise.all([
+          new Response(proc.stdout).text(),
+          new Response(proc.stderr).text(),
+          proc.exited,
+        ])
+        if (code !== 0) throw new Error(err.trim() || `git exit ${code}`)
+        return out
+      }
+
+      const files = await listPyFiles(git, root)
+      if (files.length === 0) return
+
+      const digest = async (p: string) => {
+        try {
+          return createHash("sha256").update(readFileSync(join(root, p))).digest("hex")
+        } catch {
+          return "absent"
+        }
+      }
+      const hash = await fingerprint(files, digest)
+      if (state.verified.has(hash)) return
+
+      let report = ""
+      try {
+        const messages = await ctx.app?.client?.session?.messages?.({
+          sessionID: event.sessionID,
+        })
+        report = JSON.stringify(messages ?? [])
+      } catch (e) {
+        console.warn("[rules] messages unavailable:", e)
+      }
+      const result = parseReport(findReport(report), files, hash)
+      if (result.ok) {
+        state.verified.add(hash)
+        return
+      }
+
+      throw new Error(
+        reportBlock(
+          files,
+          hash,
+          result.missing.length
+            ? `Missing coverage: ${result.missing.join(", ")}.`
+            : "",
+        ),
+      )
+    })
+
+    return () => controller.abort()
+  },
+})
+
+/** Pull the last rules-check-report body out of a JSON-serialized message list. */
+export function findReport(serialized: string): string {
+  try {
+    const data = JSON.parse(serialized)
+    const texts: string[] = []
+    const walk = (v: any) => {
+      if (typeof v === "string") texts.push(v)
+      else if (Array.isArray(v)) v.forEach(walk)
+      else if (v && typeof v === "object") Object.values(v).forEach(walk)
+    }
+    walk(data)
+    const headers = texts
+      .flatMap(t => t.split("\n"))
+      .map(l => l.trim())
+      .filter(l => l.startsWith(REPORT_HEADER_PREFIX))
+    if (headers.length === 0) return ""
+    const last = headers[headers.length - 1]
+    const idx = texts.findIndex(t => t.includes(last))
+    return idx >= 0 ? texts[idx] : ""
+  } catch {
+    return ""
+  }
+}
