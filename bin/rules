@@ -200,8 +200,15 @@ def cmd_init(store: Path) -> int:
     paragraph = read_store_file(store, EMBED)
     if not paragraph:
         return fail(f"store is incomplete: {EMBED} is missing")
+    origin = git(store, "remote", "get-url", "origin")
+    remote = origin.stdout.strip() if origin is not None and origin.returncode == 0 and origin.stdout.strip() else "https://github.com/guyboe/rules.git"
+    owner_repo = remote.removeprefix("git@github.com:").removeprefix("https://github.com/").removesuffix(".git")
     print(
         f"""Install the store on this machine:
+
+  curl -fsSL https://raw.githubusercontent.com/{owner_repo}/main/install.sh | bash
+
+Manual equivalent:
 
   ln -sfn {store}/bin/rules ~/.local/bin/rules
   rules validate
