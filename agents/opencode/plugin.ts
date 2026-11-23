@@ -11,7 +11,7 @@
  * tests; importing this module has no side effects.
  */
 
-import { Plugin } from "./define.ts"
+import { Plugin } from "@opencode/plugin"
 import { createHash } from "node:crypto"
 import { readFileSync, realpathSync } from "node:fs"
 import { dirname, join } from "node:path"
