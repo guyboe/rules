@@ -101,8 +101,8 @@ Expect: plugin dir `~/.config/opencode/plugins/`, V1 shape `export default async
 
 ## Review Focus
 
-- Untracked directory containing `.py` files — must appear as individual files, not the directory name.
-- Report after a file was touched post-check — fingerprint changes → gate re-blocks (stale report never passes).
-- Commit with zero `.py` changes (e.g. only `.md`) — must pass without any report.
-- `rules` binary missing from PATH and store symlink — explicit visible failure note, not silence.
-- Installer rerun into an existing `RULES_DIR` — idempotent, no duplication, exit 0.
+- Untracked directory containing `.py` files — must appear as individual files, not the directory name. Pinned implicitly by `listPyFiles` test (`new_pkg/nested.py`).
+- Report after a file was touched post-check — fingerprint changes → gate re-blocks (stale report never passes). Pinned by `commitGate` "content change re-blocks".
+- Commit with zero `.py` changes (e.g. only `.md`) — must pass without any report. Pinned by `commitGate` empty-list rule (`listPyFiles` → empty → null); no dedicated test constructs an md-only tree.
+- `rules` binary missing from PATH and store symlink — explicit visible failure note, not silence. Pinned by `runWake` failure branch text; no automated test spawns with a broken bin.
+- Installer rerun into an existing `RULES_DIR` — idempotent, no duplication, exit 0. Pinned by `tests/install.test.sh` rerun section.

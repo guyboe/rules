@@ -13,8 +13,26 @@
 
 import { Plugin } from "@opencode/plugin"
 import { createHash } from "node:crypto"
-import { readFileSync, realpathSync } from "node:fs"
+import { appendFileSync, readFileSync, realpathSync } from "node:fs"
 import { dirname, join } from "node:path"
+
+const DEBUG = "/tmp/opencode/rules-plugin-debug.log"
+const debug = (...parts: unknown[]) => {
+  try {
+    appendFileSync(DEBUG, parts.map(p => (typeof p === "string" ? p : JSON.stringify(p))).join(" ") + "\n")
+  } catch {}
+}
+
+/** Wake, cached. Exported for tests; the plugin setup calls it lazily. */
+export async function wakeOnce(): Promise<void> {
+  if (state.wakeRun && Date.now() - state.wakeRun.at <= WAKE_TTL_MS) return
+  await runWake(pluginRoot())
+}
+
+/** True when the wake note is due for injection (first dispatch or TTL expired). */
+export function noteDue(): boolean {
+  return !state.wakeRun || Date.now() - state.wakeRun.at > WAKE_TTL_MS
+}
 
 /** Git runner injected by the plugin and by tests: async `git -C root ...` returning stdout. */
 export type Git = (root: string, ...args: string[]) => Promise<string>
@@ -215,6 +233,7 @@ export async function commitGate(
 export default Plugin.define({
   id: "rules",
   async setup(ctx: any) {
+    debug("setup reached, ctx keys:", Object.keys(ctx ?? {}).length)
     const project = ctx.location?.project ?? ctx.directory ?? process.cwd()
 
     const controller = new AbortController()
@@ -223,11 +242,14 @@ export default Plugin.define({
         types: ["session.created"],
         signal: controller.signal,
       })) {
-        if (!state.wakeRun || Date.now() - state.wakeRun.at > WAKE_TTL_MS) await runWake(project)
+        debug("session.created", event.type)
+        if (noteDue()) await wakeOnce()
       }
     })()
 
+    // Resumed sessions never fire session.created: wake lazily on first dispatch.
     await ctx.session.hook("context", (event: any) => {
+      if (noteDue()) void wakeOnce()
       event.system.push({
         type: "text",
         text: wakeNote(),
@@ -235,8 +257,13 @@ export default Plugin.define({
     })
 
     await ctx.tool.hook("execute.before", async (event: any) => {
+      debug("hook fired", event?.tool, String(event?.input?.command ?? "").slice(0, 80))
+      if (noteDue()) await wakeOnce()
       const block = await commitGate(ctx, event, project)
-      if (block !== null) throw new Error(block)
+      if (block !== null) {
+        debug("blocked")
+        throw new Error(block)
+      }
     })
 
     return () => controller.abort()
