@@ -42,7 +42,8 @@ export function rulesBin(root: string): string {
 }
 
 export function isCommitCommand(command: string): boolean {
-  return /^\s*(?:\w+=\S+\s+)*git(?:\s+-\S+\s+\S+)*\s+commit\b/.test(command)
+  const tokens = command.split(/(?:\s|&&|;|\||\(|\))+/).filter(Boolean)
+  return tokens.some((t, i) => t === "git" && tokens[i + 1] === "commit")
 }
 
 /** Files whose change a commit would carry: modified and added `.py` paths, deletions excluded. */
@@ -157,6 +158,60 @@ function wakeNote(): string {
   return `Rules policy active (${state.wakeRun.version}). Wake already ran; do NOT run \`rules wake\` again. Commits are gated: before \`git commit\`, run the policy check over every changed Python file and post the rules-check-report. Details via \`rules show\`, \`rules get\`.`
 }
 
+/** Decide and mutate for one shell tool call: return the block message, or null to allow the commit. */
+export async function commitGate(
+  ctx: any,
+  event: { tool: string; input?: { command?: string }; sessionID: string },
+  root: string,
+): Promise<string | null> {
+  if (event.tool !== "shell") return null
+  const command = String(event.input?.command ?? "")
+  if (!isCommitCommand(command)) return null
+
+  const git: Git = async (r: string, ...args: string[]) => {
+    const proc = Bun.spawn(["git", "-C", r, ...args], { stdout: "pipe", stderr: "pipe" })
+    const [out, err, code] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ])
+    if (code !== 0) throw new Error(err.trim() || `git exit ${code}`)
+    return out
+  }
+
+  const files = await listPyFiles(git, root)
+  if (files.length === 0) return null
+
+  const digest = async (p: string) => {
+    try {
+      return createHash("sha256").update(readFileSync(join(root, p))).digest("hex")
+    } catch {
+      return "absent"
+    }
+  }
+  const hash = await fingerprint(files, digest)
+  if (state.verified.has(hash)) return null
+
+  let report = ""
+  try {
+    const messages = await ctx.session?.context?.({ sessionID: event.sessionID })
+    report = JSON.stringify(messages ?? [])
+  } catch (e) {
+    console.warn("[rules] messages unavailable:", e)
+  }
+  const result = parseReport(findReport(report), files, hash)
+  if (result.ok) {
+    state.verified.add(hash)
+    return null
+  }
+
+  return reportBlock(
+    files,
+    hash,
+    result.missing.length ? `Missing coverage: ${result.missing.join(", ")}.` : "",
+  )
+}
+
 export default Plugin.define({
   id: "rules",
   async setup(ctx: any) {
@@ -180,59 +235,8 @@ export default Plugin.define({
     })
 
     await ctx.tool.hook("execute.before", async (event: any) => {
-      if (event.tool !== "shell") return
-      const command = String(event.input?.command ?? "")
-      if (!isCommitCommand(command)) return
-
-      const root = project
-      const git: Git = async (r: string, ...args: string[]) => {
-        const proc = Bun.spawn(["git", "-C", r, ...args], { stdout: "pipe", stderr: "pipe" })
-        const [out, err, code] = await Promise.all([
-          new Response(proc.stdout).text(),
-          new Response(proc.stderr).text(),
-          proc.exited,
-        ])
-        if (code !== 0) throw new Error(err.trim() || `git exit ${code}`)
-        return out
-      }
-
-      const files = await listPyFiles(git, root)
-      if (files.length === 0) return
-
-      const digest = async (p: string) => {
-        try {
-          return createHash("sha256").update(readFileSync(join(root, p))).digest("hex")
-        } catch {
-          return "absent"
-        }
-      }
-      const hash = await fingerprint(files, digest)
-      if (state.verified.has(hash)) return
-
-      let report = ""
-      try {
-        const messages = await ctx.app?.client?.session?.messages?.({
-          sessionID: event.sessionID,
-        })
-        report = JSON.stringify(messages ?? [])
-      } catch (e) {
-        console.warn("[rules] messages unavailable:", e)
-      }
-      const result = parseReport(findReport(report), files, hash)
-      if (result.ok) {
-        state.verified.add(hash)
-        return
-      }
-
-      throw new Error(
-        reportBlock(
-          files,
-          hash,
-          result.missing.length
-            ? `Missing coverage: ${result.missing.join(", ")}.`
-            : "",
-        ),
-      )
+      const block = await commitGate(ctx, event, project)
+      if (block !== null) throw new Error(block)
     })
 
     return () => controller.abort()

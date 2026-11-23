@@ -5,6 +5,12 @@ import { join } from "node:path"
 
 const repo = mkdtempSync(join(tmpdir(), "rules-plug-"))
 
+const file2 = (r: string, rel: string, content = "x = 1\n") => {
+  const p = join(r, rel)
+  mkdirSync(join(p, ".."), { recursive: true })
+  writeFileSync(p, content)
+}
+
 const git = (root: string, ...args: string[]) => {
   const r = Bun.spawnSync(["git", "-C", root, ...args], { stdout: "pipe", stderr: "pipe" })
   if (r.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr.toString()}`)
@@ -14,7 +20,7 @@ const git = (root: string, ...args: string[]) => {
 const gitAsync = async (root: string, ...args: string[]) => git(root, ...args)
 
 const mod: any = await import("../agents/opencode/plugin.ts")
-const { listPyFiles, fingerprint, parseReport } = mod
+const { listPyFiles, fingerprint, parseReport, isCommitCommand } = mod
 
 function file(rel: string, content = "x = 1\n") {
   const p = join(repo, rel)
@@ -56,6 +62,106 @@ describe("listPyFiles", () => {
     git(repo, "clean", "-qfd")
     const files = await listPyFiles(gitAsync, repo)
     expect(files).toEqual([])
+  })
+})
+
+describe("isCommitCommand", () => {
+  test("matches git commit anywhere in the chain, not status/log", () => {
+    expect(isCommitCommand("git commit -m x")).toBe(true)
+    expect(isCommitCommand("git add -A && git commit -m d")).toBe(true)
+    expect(isCommitCommand("cd /tmp && git commit -m x")).toBe(true)
+    expect(isCommitCommand("git commit")).toBe(true)
+    expect(isCommitCommand("git status")).toBe(false)
+    expect(isCommitCommand("git log --oneline")).toBe(false)
+    expect(isCommitCommand("echo commit")).toBe(false)
+  })
+})
+
+describe("commitGate", () => {
+  const gateRepo = mkdtempSync(join(tmpdir(), "rules-gate-"))
+
+  const gateGit = (...args: string[]) => git(gateRepo, ...args)
+
+  beforeAll(() => {
+    gateGit("init", "-q")
+    gateGit("config", "user.email", "t@t")
+    gateGit("config", "user.name", "t")
+    file2(gateRepo, "m.py", "x = 1\n")
+    gateGit("add", "-A")
+    gateGit("commit", "-qm", "base")
+    writeFileSync(join(gateRepo, "m.py"), "x = 2\n")
+  })
+
+  afterAll(() => rmSync(gateRepo, { recursive: true, force: true }))
+
+  const ctx = {
+    session: { context: async () => [{ content: [{ type: "text", text: "no report here" }] }] },
+  }
+
+  test("blocks a commit with changed py files, naming them and the hash", async () => {
+    const block = await mod.commitGate(
+      ctx,
+      { tool: "shell", input: { command: "git add -A && git commit -m x" }, sessionID: "s1" },
+      gateRepo,
+    )
+    expect(block).toContain("COMMIT BLOCKED")
+    expect(block).toContain("m.py")
+    const hashLine = block.split("\n").find(l => l.startsWith("rules-check-report "))
+    expect(hashLine).toBeTruthy()
+  })
+
+  test("allows non-commit and non-shell calls", async () => {
+    expect(
+      await mod.commitGate(ctx, { tool: "shell", input: { command: "ls" }, sessionID: "s1" }, gateRepo),
+    ).toBeNull()
+    expect(
+      await mod.commitGate(ctx, { tool: "bash", input: { command: "git commit -m x" }, sessionID: "s1" }, gateRepo),
+    ).toBeNull()
+  })
+
+  test("passes when the session carries a fresh full report; content change re-blocks", async () => {
+    const probe = await mod.commitGate(
+      ctx,
+      { tool: "shell", input: { command: "git commit -m x" }, sessionID: "s1" },
+      gateRepo,
+    )
+    const hash = probe!.match(/^rules-check-report ([0-9a-f]{12})$/m)![1]
+
+    const reporter = {
+      session: {
+        context: async () => [
+          {
+            content: [
+              { type: "text", text: `rules-check-report ${hash}\nm.py: GE0004 — named constant missing` },
+            ],
+          },
+        ],
+      },
+    }
+    expect(
+      await mod.commitGate(
+        reporter,
+        { tool: "shell", input: { command: "git commit -m x" }, sessionID: "s1" },
+        gateRepo,
+      ),
+    ).toBeNull()
+    // Verified fingerprint is remembered: same state passes even without a report.
+    expect(
+      await mod.commitGate(
+        ctx,
+        { tool: "shell", input: { command: "git commit -m x" }, sessionID: "s1" },
+        gateRepo,
+      ),
+    ).toBeNull()
+
+    // Content change → new fingerprint → block again.
+    writeFileSync(join(gateRepo, "m.py"), "x = 3\n")
+    const again = await mod.commitGate(
+      ctx,
+      { tool: "shell", input: { command: "git commit -m x" }, sessionID: "s1" },
+      gateRepo,
+    )
+    expect(again).toContain("COMMIT BLOCKED")
   })
 })
 
