@@ -21,8 +21,8 @@ MO0001 USE direct_attribute_access WHEN accessing_declared_pydantic_or_dataclass
 MO0002 FORBID getattr_or_dict_get WHEN accessing_declared_pydantic_or_dataclass_fields
 
 [naming]
-NA0001 PREFER single_word_names OVER multi_word_names WHEN naming_variables
-NA0002 FORBID abbreviations WHEN naming_variables UNLESS established_it_abbreviation OR single_letter_name
+NA0002 FORBID abbreviations WHEN naming_variables UNLESS established_it_abbreviation OR single_letter_name OR established_unit_abbreviation
+NA0003 PREFER single_word_names OVER multi_word_names WHEN naming_inside_hierarchical_containers
 
 [types]
 TY0001 PREFER enum.StrEnum_with_auto OVER bare_string_literals WHEN string_values_compared_or_matched

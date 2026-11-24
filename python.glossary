@@ -15,12 +15,14 @@ direct_attribute_access — read a declared model field as obj.field; dictionari
 docstrings — a string literal as the first statement of a definition; write one only for a non-obvious constraint, unit, side effect, or outside reference, never to restate the signature
 enum.StrEnum_with_auto — a str-valued enum built from enum.auto() members for values compared or matched; plain literals stay fine when never compared, and existing committed literals are not rewritten
 established_it_abbreviation — a de-facto term, such as url, id, db, api, or http
+established_unit_abbreviation — a de-facto unit symbol, such as kcal or mmol
 explains_non_obvious_constraint — the comment states a constraint, unit, side effect, or outside reference the code cannot express
 functions — plain free functions, allowed as stateless leaves and not as owners of state or lifecycle
 getattr_or_dict_get — dynamic lookup used where the field is statically known
 magic_constants — a constant value embedded in code as a bare literal, such as 86400 or 0.21, instead of a named constant defined in the module's dedicated constants block
 manipulating_filesystem_paths — joining, splitting, resolving, or testing filesystem paths
 multi_word_names — a compound name, such as notification_count
+naming_inside_hierarchical_containers — choosing the name of a symbol nested in a container whose name already supplies context, such as a class, module, or package; the container lets the inner name stay one word, as user.name rather than user.user_name
 naming_variables — choosing the name of a variable
 only_suppression_needed — the handler adds nothing beyond skipping: its body is only pass or continue, with no logging, re-raise, fallback value, or other logic
 os.path — the older string-based path helpers
