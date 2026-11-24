@@ -3,7 +3,7 @@
 [general]
 GE0001 PREFER simple_design OVER deduplication WHEN principles_conflict
 GE0002 AVOID speculative_abstractions
-GE0003 PREFER walrus_operator OVER separate_assignment_and_check WHEN assignment_immediately_precedes_condition AND assigned_value_is_reused
+GE0003 PREFER walrus_operator OVER separate_assignment_and_check WHEN assignment_precedes_condition_within_scope AND assigned_value_is_reused
 GE0004 FORBID magic_constants
 
 [filesystem]
