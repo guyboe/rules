@@ -5,9 +5,13 @@
   rules show [X]   list scopes, or print the policies of a scope or a target.
   rules get FILE   print a store file: python.rules, python.glossary,
                    rules.tx, glossary.tx, semantics.md, validate.py,
-                   agents/opencode/embed.md, agents/opencode/rules.add.md.
+                   scan.py, agents/opencode/embed.md,
+                   agents/opencode/rules.add.md, agents/opencode/rules.check.md.
   rules validate   check python.rules and python.glossary syntax and
                    consistency.
+  rules scan       parse Python files with tree-sitter and list the
+                   policy patterns they match: confirmed findings,
+                   candidates to verify, and the manual-only policies.
   rules version    print the store commit and state.
   rules pull       update the store with git pull --ff-only.
   rules edit       open the store in $EDITOR.
@@ -38,6 +42,7 @@ SERVED = (
     "glossary.tx",
     "semantics.md",
     "validate.py",
+    "scan.py",
     "agents/opencode/embed.md",
     "agents/opencode/rules.add.md",
     "agents/opencode/rules.check.md",
@@ -246,6 +251,23 @@ def cmd_check(store: Path) -> int:
     return 0
 
 
+def cmd_scan(store: Path, targets: list[str]) -> int:
+    scanner = store / "scan.py"
+    if not scanner.is_file():
+        return fail(f"rules not installed: {store} has no scanner")
+    if shutil.which("uv") is None:
+        return fail("uv is required for scan")
+    try:
+        result = subprocess.run(
+            ["uv", "run", "--no-project", str(scanner), *targets],
+            timeout=300,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exception:
+        return fail(f"scan failed: {exception}")
+    return result.returncode
+
+
 def cmd_version(store: Path) -> int:
     print(version_line(store))
     return 0
@@ -262,6 +284,7 @@ COMMANDS = {
     "init": lambda store, args: cmd_init(store),
     "prompt": lambda store, args: cmd_prompt(store),
     "check": lambda store, args: cmd_check(store),
+    "scan": lambda store, args: cmd_scan(store, args),
 }
 
 

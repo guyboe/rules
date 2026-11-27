@@ -16,6 +16,8 @@ command at the start of a session.
 | `glossary.tx` | The grammar of the glossary language. |
 | `semantics.md` | How to read a rule, and the editing protocol. |
 | `validate.py` | Syntax and consistency check (textX, PEP 723). |
+| `scan.py` | Tree-sitter scanner behind `rules scan` (PEP 723). |
+| `detectors/` | One detector module per mechanical policy: the file name is the policy ID. |
 | `agents/opencode/embed.md` | The paragraph for the OpenCode `instructions` entry. |
 | `agents/opencode/rules.add.md` | The template of the OpenCode `/rules/add` command. |
 | `agents/opencode/rules.check.md` | The template of the OpenCode `/rules/check` command: a policy pass over a repository or files, run before every commit. |
@@ -32,6 +34,7 @@ command at the start of a session.
 | `rules show <ID>` | Print the policy with that ID, e.g. `EX0002` |
 | `rules get <file>` | Print `python.rules`, `python.glossary`, `rules.tx`, `glossary.tx`, `semantics.md`, `validate.py`, `agents/opencode/embed.md`, `agents/opencode/rules.add.md` |
 | `rules validate` | Check `python.rules` and `python.glossary` through `uv run --no-project` |
+| `rules scan` | Scan Python files for the mechanical policy patterns through `uv run --no-project` |
 | `rules version` | Print the store commit and `clean` or `dirty` |
 | `rules pull` | Update the store: `git pull --ff-only` |
 | `rules edit` | Open the store in `$EDITOR` |

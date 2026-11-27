@@ -26,6 +26,7 @@ def store(tmp_path: Path) -> Path:
         "glossary.tx",
         "semantics.md",
         "validate.py",
+        "scan.py",
         "agents/opencode/embed.md",
         "agents/opencode/rules.add.md",
         "agents/opencode/rules.check.md",
@@ -33,6 +34,7 @@ def store(tmp_path: Path) -> Path:
         path = target / name
         path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / name, path)
+    shutil.copytree(ROOT / "detectors", target / "detectors", dirs_exist_ok=True)
     return target
 
 

@@ -25,11 +25,13 @@ RULES_GRAMMAR = ROOT / "rules.tx"
 GLOSSARY_GRAMMAR = ROOT / "glossary.tx"
 DEFAULT_RULES = ROOT / "python.rules"
 DEFAULT_GLOSSARY = ROOT / "python.glossary"
+DETECTORS = ROOT / "detectors"
 
 
 def grammar_literals(rules: object, rule_name: str) -> list[str]:
     rule = rules[rule_name]._tx_peg_rule
     return [node.to_match for node in rule.nodes if type(node).__name__ == "StrMatch"]
+
 
 def load(metamodel: object, path: Path) -> tuple[str, list, list[str]]:
     """Read and parse one file. `lines` stays empty whenever `errors` is non-empty."""
@@ -77,13 +79,13 @@ def operator_drift(metamodel: object) -> str | None:
     return change + f"validate.py (grammar has {', '.join(sorted(known))})"
 
 
-def check_rules(metamodel: object, path: Path) -> tuple[set[str], list[str]]:
-    """Return the symbol names policies use, plus every policy error — one parse."""
+def check_rules(metamodel: object, path: Path) -> tuple[set[str], set[str], list[str]]:
+    """Return the symbol names, policy ids, and every policy error — one parse."""
     source, lines, errors = load(metamodel, path)
     if errors:
-        return set(), errors
+        return set(), set(), errors
     checker = PolicyCheck(path, source)
-    return checker.used, checker.check(lines)
+    return checker.used, checker.ids, checker.check(lines)
 
 
 class PolicyCheck:
@@ -142,7 +144,9 @@ class PolicyCheck:
         scope = self.scope
         if scope is not None and len(scope) >= 2 and node.id[:2] == scope[:2].upper():
             return
-        self.errors.append(f"{where(self.path, self.source, node)}: policy id {node.id} does not match the scope {scope}")
+        self.errors.append(
+            f"{where(self.path, self.source, node)}: policy id {node.id} does not match the scope {scope}"
+        )
 
     def unique_id(self, node: object) -> None:
         if node.id in self.ids:
@@ -186,7 +190,9 @@ class PolicyCheck:
         )
         seen: set[str] = self.operators_seen.setdefault(signature, set())
         if (operator == "USE" and "FORBID" in seen) or (operator == "FORBID" and "USE" in seen):
-            self.errors.append(f"{where(self.path, self.source, node)}: direct USE/FORBID contradiction for {node.target}")
+            self.errors.append(
+                f"{where(self.path, self.source, node)}: direct USE/FORBID contradiction for {node.target}"
+            )
         seen.add(operator)
 
 
@@ -205,7 +211,9 @@ def check_glossary(metamodel: object, path: Path) -> tuple[set[str], list[str]]:
             errors.append(f"{position}: duplicate glossary entry for {name}")
             continue
         if previous is not None and name < previous:
-            errors.append(f"{position}: glossary entry {name} is out of alphabetical order, it belongs before {previous}")
+            errors.append(
+                f"{position}: glossary entry {name} is out of alphabetical order, it belongs before {previous}"
+            )
         glossary[name] = position
         previous = name
     return set(glossary), errors
@@ -215,6 +223,17 @@ def paths(files: list[Path]) -> tuple[list[Path], list[Path]]:
     rules = [p for p in files if p.suffix == ".rules"] or [DEFAULT_RULES]
     glossary = [p for p in files if p.suffix != ".rules"] or [DEFAULT_GLOSSARY]
     return rules, glossary
+
+
+def detector_errors(policy_ids: set[str]) -> list[str]:
+    """Every detectors/*.py file must name an existing policy id."""
+    if not DETECTORS.is_dir():
+        return []
+    errors: list[str] = []
+    for path in sorted(DETECTORS.glob("*.py")):
+        if path.stem not in policy_ids:
+            errors.append(f"{path}: detector has no policy with id {path.stem}")
+    return errors
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -232,8 +251,11 @@ def main(argv: list[str] | None = None) -> int:
     if (drift := operator_drift(rules)) is not None:
         print(drift, file=sys.stderr)
         return 1
-    used, defined, errors = collect(rules, glossary, rules_paths, glossary_paths)
+    used, defined, errors, ids = collect(rules, glossary, rules_paths, glossary_paths)
     glossary_path = glossary_paths[0]
+    if rules_paths[0] == DEFAULT_RULES:
+        # Store-internal check: probes into other stores skip the detectors.
+        errors.extend(detector_errors(ids))
     for name in sorted(used - defined):
         errors.append(f"{glossary_path}: glossary entry missing for {name}")
     for name in sorted(defined - used):
@@ -248,20 +270,22 @@ def main(argv: list[str] | None = None) -> int:
 
 def collect(
     rules: object, glossary: object, rules_paths: list[Path], glossary_paths: list[Path]
-) -> tuple[set[str], set[str], list[str]]:
-    """One pass over every file: used policy names, defined glossary names, errors."""
+) -> tuple[set[str], set[str], list[str], set[str]]:
+    """One pass over every file: used policy names, defined glossary names, errors, policy ids."""
     used: set[str] = set()
     defined: set[str] = set()
     errors: list[str] = []
+    ids: set[str] = set()
     for path in rules_paths:
-        names, rule_errors = check_rules(rules, path)
+        names, id_set, rule_errors = check_rules(rules, path)
         used |= names
+        ids |= id_set
         errors.extend(rule_errors)
     for path in glossary_paths:
         names, glossary_errors = check_glossary(glossary, path)
         defined |= names
         errors.extend(glossary_errors)
-    return used, defined, errors
+    return used, defined, errors, ids
 
 
 if __name__ == "__main__":
