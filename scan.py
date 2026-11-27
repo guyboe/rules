@@ -39,7 +39,7 @@ from pathlib import Path
 
 import tree_sitter_python
 import yaml
-from tree_sitter import Language, Node, Parser
+from tree_sitter import Language, Parser
 
 ROOT = Path(__file__).resolve().parent
 POLICY = "python.rules"
