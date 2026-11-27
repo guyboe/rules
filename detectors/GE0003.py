@@ -10,8 +10,8 @@ from collections.abc import Iterator
 
 from tree_sitter import Node
 
-TESTERS = ("if_statement", "elif_clause", "while_statement")
-CONTAINERS = ("block", "module")
+TESTERS = frozenset({"if_statement", "elif_clause", "while_statement"})
+CONTAINERS = frozenset({"block", "module"})
 
 
 def walk(root: Node) -> Iterator[Node]:

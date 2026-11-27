@@ -6,7 +6,7 @@ from tree_sitter import Node
 
 AUTOMATIC = True
 
-SUPPRESSION_ONLY = ("pass_statement", "continue_statement")
+SUPPRESSION_ONLY = frozenset({"pass_statement", "continue_statement"})
 
 
 def walk(root: Node) -> Iterator[Node]:

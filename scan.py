@@ -46,13 +46,12 @@ ROOT = Path(__file__).resolve().parent
 POLICY = "python.rules"
 DETECTOR_DIR = "detectors"
 POLICY_ID = re.compile(r"^([A-Z]{2}\d{4})\b", re.MULTILINE)
-SKIP_DIRS = (".venv", "venv", "node_modules", "__pycache__")
+SKIP_DIRS = frozenset({".venv", "venv", "node_modules", "__pycache__"})
+EXIT_ERROR = 2  # usage or scanner failure
 YAML_WIDTH = 120  # yaml.safe_dump line wrap; wider keeps finding reasons on one line
 JSON_INDENT = 2  # json.dumps pretty-print; 2 spaces match the store's config files
 
 Detector = Callable[..., list[tuple[int, str]]]
-
-EXIT_ERROR = 2  # usage or scanner failure
 
 
 class Finding(NamedTuple):

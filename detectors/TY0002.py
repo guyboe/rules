@@ -12,8 +12,8 @@ from tree_sitter import Node
 
 AUTOMATIC = True
 
-UNANNOTATED = ("identifier", "default_parameter", "list_splat_pattern", "dictionary_splat_pattern")
-IMPLICIT = (b"self", b"cls")
+UNANNOTATED = frozenset({"identifier", "default_parameter", "list_splat_pattern", "dictionary_splat_pattern"})
+IMPLICIT = frozenset({b"self", b"cls"})
 
 
 def walk(root: Node) -> Iterator[Node]:

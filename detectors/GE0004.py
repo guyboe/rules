@@ -14,8 +14,8 @@ from pathlib import PurePosixPath
 
 from tree_sitter import Node
 
-WHITELIST = (b"0", b"1", b"-1")
-NUMBERS = ("integer", "float")
+WHITELIST = frozenset({b"0", b"1", b"-1"})
+NUMBERS = frozenset({"integer", "float"})
 
 
 def walk(root: Node) -> Iterator[Node]:

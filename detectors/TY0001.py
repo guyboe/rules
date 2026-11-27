@@ -13,9 +13,10 @@ from pathlib import PurePosixPath
 
 from tree_sitter import Node
 
-COMPARISONS = ("==", "!=", "in", "not in")
-TEST_NAME = ("conftest.py",)
-TEST_DIRS = ("tests", "test")
+COMPARISONS = frozenset({"==", "!=", "in", "not in"})
+TEST_NAMES = frozenset({"conftest.py"})
+TEST_DIRS = frozenset({"tests", "test"})
+TRUNCATE_AT = 24  # keep a quoted literal short in the finding message
 
 
 def walk(root: Node) -> Iterator[Node]:
@@ -29,12 +30,9 @@ def walk(root: Node) -> Iterator[Node]:
 def is_test_file(path: str) -> bool:
     """The UNLESS test_code condition at file granularity."""
     pure = PurePosixPath(path)
-    if pure.name in TEST_NAME or pure.name.startswith("test_") or pure.name.endswith("_test.py"):
+    if pure.name in TEST_NAMES or pure.name.startswith("test_") or pure.name.endswith("_test.py"):
         return True
     return any(part in TEST_DIRS for part in pure.parts[:-1])
-
-
-TRUNCATE_AT = 24  # keep a quoted literal short in the finding message
 
 
 def detect(root: Node, path: str = "") -> list[tuple[int, str]]:
