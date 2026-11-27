@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 import textwrap
 from pathlib import Path
 
 import pytest
+import yaml
 
 pytestmark = pytest.mark.manual
 
@@ -126,6 +128,25 @@ class TestScan:
         completed = scan(tmp_path / "absent.py")
         assert completed.returncode == 2
         assert "not found" in completed.stderr
+
+    def test_scan_json_roundtrip(self, tmp_path: Path) -> None:
+        target = tmp_path / "violations.py"
+        target.write_text(VIOLATIONS, encoding="utf-8")
+        completed = scan(target, "--format", "json")
+        payload = json.loads(completed.stdout)
+        assert completed.returncode == 1
+        assert payload["confirmed"] and payload["candidate"]
+        assert set(payload["confirmed"][0]) == {"file", "line", "id", "reason"}
+        assert any(item["id"] == "EX0001" for item in payload["confirmed"])
+        assert "AR0001" in payload["manual"]
+        assert payload["scanned_files"] == 1
+
+    def test_scan_yaml_matches_json_payload(self, tmp_path: Path) -> None:
+        target = tmp_path / "violations.py"
+        target.write_text(VIOLATIONS, encoding="utf-8")
+        as_yaml = yaml.safe_load(scan(target, "--format", "yaml").stdout)
+        as_json = json.loads(scan(target, "--format", "json").stdout)
+        assert as_yaml == as_json
 
     def test_scan_directory_walks_python_files(self, tmp_path: Path) -> None:
         package = tmp_path / "pkg"

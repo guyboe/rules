@@ -34,7 +34,7 @@ command at the start of a session.
 | `rules show <ID>` | Print the policy with that ID, e.g. `EX0002` |
 | `rules get <file>` | Print `python.rules`, `python.glossary`, `rules.tx`, `glossary.tx`, `semantics.md`, `validate.py`, `agents/opencode/embed.md`, `agents/opencode/rules.add.md` |
 | `rules validate` | Check `python.rules` and `python.glossary` through `uv run --no-project` |
-| `rules scan` | Scan Python files for the mechanical policy patterns through `uv run --no-project` |
+| `rules scan` | Scan Python files for the mechanical policy patterns through `uv run --no-project`. `--format json` and `--format yaml` print the same data machine-readable |
 | `rules version` | Print the store commit and `clean` or `dirty` |
 | `rules pull` | Update the store: `git pull --ff-only` |
 | `rules edit` | Open the store in `$EDITOR` |

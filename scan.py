@@ -3,13 +3,15 @@
 # dependencies = [
 #   "tree-sitter==0.27.0",
 #   "tree-sitter-python==0.25.0",
+#   "pyyaml==6.0.3",
 # ]
 # ///
 """Scan Python sources for the patterns the Rules policies name.
 
-`rules scan TARGET...` (no target: the working tree) parses each *.py file
-with tree-sitter and runs one detector module per policy that has one: the
-module detectors/<ID>.py carries the pattern for policy <ID>.
+`rules scan [--format text|json|yaml] TARGET...` (no target: the working
+tree) parses each *.py file with tree-sitter and runs one detector module
+per policy that has one: the module detectors/<ID>.py carries the pattern
+for policy <ID>.
 
 Findings are hints, not verdicts:
 - `confirmed:` — the detector verdict is the rule verdict; no glossary
@@ -17,6 +19,9 @@ Findings are hints, not verdicts:
 - `candidate:` — holds only when every glossary condition of its ID holds
   for the code; verify before reporting.
 - `manual:` — the policy has no detector and needs an agent search.
+
+--format text prints the sections for a human; json and yaml print the
+same data machine-readable (for an agent pipeline).
 
 Exit codes: 0 when clean or candidates only, 1 when confirmed findings
 exist, 2 on usage or scanner errors.
@@ -26,12 +31,14 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import json
 import re
 import sys
 from collections.abc import Callable
 from pathlib import Path
 
 import tree_sitter_python
+import yaml
 from tree_sitter import Language, Node, Parser
 
 ROOT = Path(__file__).resolve().parent
@@ -44,8 +51,6 @@ Finding = tuple[str, int, str, str]
 Detector = Callable[[Node], list[tuple[int, str]]]
 
 EXIT_ERROR = 2  # usage or scanner failure
-
-SKIP_DIRS = (".venv", "venv", "node_modules", "__pycache__")
 
 
 def fail(message: str) -> int:
@@ -154,9 +159,45 @@ def report(
     print(f"scanned {file_count} files")
 
 
+def report_payload(
+    confirmed: list[Finding],
+    candidate: list[Finding],
+    loaded: dict[str, Detector],
+    automatic: set[str],
+    ids: set[str],
+    file_count: int,
+) -> dict:
+    """Machine-readable form of the report: one dict, printed as JSON or YAML."""
+    return {
+        "confirmed": [
+            {"file": path, "line": line, "id": rule_id, "reason": reason} for path, line, rule_id, reason in confirmed
+        ],
+        "candidate": [
+            {"file": path, "line": line, "id": rule_id, "reason": reason} for path, line, rule_id, reason in candidate
+        ],
+        "cleared": sorted(
+            rule_id
+            for rule_id in loaded
+            if rule_id not in {finding[2] for finding in confirmed}
+            and rule_id not in {finding[2] for finding in candidate}
+        ),
+        "automatic": sorted(automatic),
+        "manual": sorted(ids - set(loaded)),
+        "scanned_files": file_count,
+    }
+
+
+def emit(payload: dict, data_format: str) -> None:
+    if data_format == "json":
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(yaml.safe_dump(payload, allow_unicode=True, sort_keys=False, width=120))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("targets", nargs="*", type=Path, help="files or directories (default: the working tree)")
+    parser.add_argument("--format", choices=("text", "json", "yaml"), default="text")
     args = parser.parse_args(argv)
     if not (ROOT / POLICY).is_file():
         return fail(f"rules not installed: {ROOT} needs {POLICY}")
@@ -184,7 +225,13 @@ def main(argv: list[str] | None = None) -> int:
                 finding = (str(file), line, rule_id, reason)
                 (confirmed if rule_id in automatic else candidate).append(finding)
     file_count = len(files)
-    report(sort_findings(confirmed), sort_findings(candidate), loaded, automatic, ids, file_count)
+    if args.format == "text":
+        report(sort_findings(confirmed), sort_findings(candidate), loaded, automatic, ids, file_count)
+    else:
+        emit(
+            report_payload(sort_findings(confirmed), sort_findings(candidate), loaded, automatic, ids, file_count),
+            args.format,
+        )
     return 1 if confirmed else 0
 
 

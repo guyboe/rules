@@ -252,6 +252,7 @@ def cmd_check(store: Path) -> int:
 
 
 def cmd_scan(store: Path, targets: list[str]) -> int:
+    """Run the scanner; pass through --format json|yaml for machine output."""
     scanner = store / "scan.py"
     if not scanner.is_file():
         return fail(f"rules not installed: {store} has no scanner")
