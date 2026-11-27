@@ -35,6 +35,7 @@ EMBED = "agents/opencode/embed.md"
 ADD_COMMAND = "agents/opencode/rules.add.md"
 CHECK_COMMAND = "agents/opencode/rules.check.md"
 LANGUAGE = "v1.1"
+SCAN_TIMEOUT = 300  # seconds; the scanner parses whole repositories
 SERVED = (
     "python.rules",
     "python.glossary",
@@ -261,7 +262,7 @@ def cmd_scan(store: Path, targets: list[str]) -> int:
     try:
         result = subprocess.run(
             ["uv", "run", "--no-project", str(scanner), *targets],
-            timeout=300,
+            timeout=SCAN_TIMEOUT,
             check=False,
         )
     except (OSError, subprocess.SubprocessError) as exception:

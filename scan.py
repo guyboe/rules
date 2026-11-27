@@ -36,6 +36,7 @@ import re
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from typing import NamedTuple
 
 import tree_sitter_python
 import yaml
@@ -46,11 +47,21 @@ POLICY = "python.rules"
 DETECTOR_DIR = "detectors"
 POLICY_ID = re.compile(r"^([A-Z]{2}\d{4})\b", re.MULTILINE)
 SKIP_DIRS = (".venv", "venv", "node_modules", "__pycache__")
+YAML_WIDTH = 120  # yaml.safe_dump line wrap; wider keeps finding reasons on one line
+JSON_INDENT = 2  # json.dumps pretty-print; 2 spaces match the store's config files
 
-Finding = tuple[str, int, str, str]
 Detector = Callable[..., list[tuple[int, str]]]
 
 EXIT_ERROR = 2  # usage or scanner failure
+
+
+class Finding(NamedTuple):
+    """One candidate finding: where, which rule id, why."""
+
+    file: str
+    line: int
+    id: str
+    reason: str
 
 
 def fail(message: str) -> int:
@@ -125,7 +136,7 @@ def python_files(targets: list[Path]) -> tuple[list[Path], list[Path]]:
 
 
 def sort_findings(findings: list[Finding]) -> list[Finding]:
-    return sorted(findings, key=lambda finding: (finding[0], finding[1], finding[2]))
+    return sorted(findings, key=lambda finding: (finding.file, finding.line, finding.id))
 
 
 def report(
@@ -144,12 +155,12 @@ def report(
             if label == "confirmed"
             else "candidate (verify the glossary conditions of the ID before reporting):"
         )
-        for path, line, rule_id, reason in findings:
-            print(f"  {path}:{line}: {rule_id} {reason}")
+        for finding in findings:
+            print(f"  {finding.file}:{finding.line}: {finding.id} {finding.reason}")
     quiet = sorted(
         rule_id
         for rule_id in loaded
-        if rule_id not in {finding[2] for finding in confirmed} and rule_id not in {finding[2] for finding in candidate}
+        if rule_id not in {finding.id for finding in confirmed} and rule_id not in {finding.id for finding in candidate}
     )
     if quiet:
         print("cleared: " + " ".join(quiet))
@@ -169,17 +180,13 @@ def report_payload(
 ) -> dict:
     """Machine-readable form of the report: one dict, printed as JSON or YAML."""
     return {
-        "confirmed": [
-            {"file": path, "line": line, "id": rule_id, "reason": reason} for path, line, rule_id, reason in confirmed
-        ],
-        "candidate": [
-            {"file": path, "line": line, "id": rule_id, "reason": reason} for path, line, rule_id, reason in candidate
-        ],
+        "confirmed": [finding._asdict() for finding in confirmed],
+        "candidate": [finding._asdict() for finding in candidate],
         "cleared": sorted(
             rule_id
             for rule_id in loaded
-            if rule_id not in {finding[2] for finding in confirmed}
-            and rule_id not in {finding[2] for finding in candidate}
+            if rule_id not in {finding.id for finding in confirmed}
+            and rule_id not in {finding.id for finding in candidate}
         ),
         "automatic": sorted(automatic),
         "manual": sorted(ids - set(loaded)),
@@ -189,9 +196,9 @@ def report_payload(
 
 def emit(payload: dict, data_format: str) -> None:
     if data_format == "json":
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        print(json.dumps(payload, ensure_ascii=False, indent=JSON_INDENT))
     else:
-        print(yaml.safe_dump(payload, allow_unicode=True, sort_keys=False, width=120))
+        print(yaml.safe_dump(payload, allow_unicode=True, sort_keys=False, width=YAML_WIDTH))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -207,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
     loaded, automatic, errors = detectors(ROOT, ids)
     if errors:
         print("\n".join(errors), file=sys.stderr)
-        return 2
+        return EXIT_ERROR
     targets = args.targets or [Path.cwd()]
     files, missing = python_files(targets)
     if missing:
@@ -222,7 +229,7 @@ def main(argv: list[str] | None = None) -> int:
             return fail(f"cannot read {file}: {exception}")
         for rule_id, detector in loaded.items():
             for line, reason in detector(tree.root_node, path=str(file)):
-                finding = (str(file), line, rule_id, reason)
+                finding = Finding(str(file), line, rule_id, reason)
                 (confirmed if rule_id in automatic else candidate).append(finding)
     file_count = len(files)
     if args.format == "text":
