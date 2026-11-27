@@ -1,6 +1,12 @@
-"""TY0002 — USE type_hints WHEN writing_function_signatures."""
+"""TY0002 — USE type_hints WHEN writing_function_signatures UNLESS test_code.
+
+Test files (test_*.py, *_test.py, conftest.py, anything under a tests
+directory) are exempt: detect() takes the file path and returns nothing
+for test code.
+"""
 
 from collections.abc import Iterator
+from pathlib import PurePosixPath
 
 from tree_sitter import Node
 
@@ -18,7 +24,17 @@ def walk(root: Node) -> Iterator[Node]:
         stack.extend(reversed(node.children))
 
 
+def is_test_file(path: str) -> bool:
+    """The UNLESS test_code condition at file granularity."""
+    pure = PurePosixPath(path)
+    if pure.name == "conftest.py" or pure.name.startswith("test_") or pure.name.endswith("_test.py"):
+        return True
+    return any(part in ("tests", "test") for part in pure.parts[:-1])
+
+
 def detect(root: Node, path: str = "") -> list[tuple[int, str]]:
+    if is_test_file(path):
+        return []
     findings: list[tuple[int, str]] = []
     for node in walk(root):
         if node.type != "function_definition":

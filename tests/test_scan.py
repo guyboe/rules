@@ -235,6 +235,22 @@ class TestDetectorVerdicts:
     def test_ty0002_flags_return_hint_even_with_self(self) -> None:
         assert self.run_detector("TY0002", "class W:\n    def m(self):\n        return 1\n") == [2]
 
+    def test_ty0001_spares_test_file_by_path(self) -> None:
+        source = 'if mode == "low":\n    pass\n'
+        for path in ("tests/test_modes.py", "tests/conftest.py", "test_modes.py"):
+            assert self.run_detector("TY0001", source, path=path) == [], path
+
+    def test_ty0001_still_reports_outside_tests(self) -> None:
+        assert self.run_detector("TY0001", 'if mode == "low":\n    pass\n', path="pkg/modes.py") == [1]
+
+    def test_ty0002_spares_test_file_by_path(self) -> None:
+        source = "def loose(first):\n    return first\n"
+        for path in ("tests/test_loose.py", "tests/conftest.py", "test_loose.py"):
+            assert self.run_detector("TY0002", source, path=path) == [], path
+
+    def test_ty0002_still_reports_outside_tests(self) -> None:
+        assert self.run_detector("TY0002", "def loose(first):\n    return first\n", path="pkg/loose.py") == [1]
+
     def test_ge0003_reports_assignment_then_test(self) -> None:
         source = "found = get()\nif found:\n    show(found)\n"
         assert self.run_detector("GE0003", source) == [2]

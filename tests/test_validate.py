@@ -67,7 +67,7 @@ class TestPythonRules:
         assert re.search(r"^\[types\]\s*$", rules, re.MULTILINE), "scope [types] missing"
         assert re.search(
             r"^TY0001 PREFER enum\.StrEnum_with_auto OVER bare_string_literals"
-            r" WHEN string_values_compared_or_matched\s*$",
+            r" WHEN string_values_compared_or_matched UNLESS test_code\s*$",
             rules,
             re.MULTILINE,
         ), "StrEnum policy line missing"
@@ -235,9 +235,7 @@ def store_files(store: Path, rules: str, glossary: str = PROBE) -> Path:
     return store
 
 
-def validate_files(
-    store: Path, *paths: Path, grammar: Path | None = None
-) -> subprocess.CompletedProcess[str]:
+def validate_files(store: Path, *paths: Path, grammar: Path | None = None) -> subprocess.CompletedProcess[str]:
     command = ["uv", "run", "--no-project", str(VALIDATE)]
     if grammar is not None:
         command += ["--grammar", str(grammar)]
@@ -433,8 +431,6 @@ class TestOperatorsFromGrammar:
         )
         second = store / "second.rules"
         second.write_text("[general]\nGE0101 MUST target.y\n", encoding="utf-8")
-        completed = validate_files(
-            store, store / "python.rules", second, grammar=store / "rules.tx"
-        )
+        completed = validate_files(store, store / "python.rules", second, grammar=store / "rules.tx")
         assert completed.returncode == 1
         assert completed.stderr.count("operator literals changed") == 1

@@ -25,8 +25,8 @@ NA0001 PREFER single_word_names OVER multi_word_names WHEN naming_variables OR n
 NA0002 FORBID abbreviations WHEN naming_variables UNLESS established_it_abbreviation OR single_letter_name OR established_unit_abbreviation
 
 [types]
-TY0001 PREFER enum.StrEnum_with_auto OVER bare_string_literals WHEN string_values_compared_or_matched
-TY0002 USE type_hints WHEN writing_function_signatures
+TY0001 PREFER enum.StrEnum_with_auto OVER bare_string_literals WHEN string_values_compared_or_matched UNLESS test_code
+TY0002 USE type_hints WHEN writing_function_signatures UNLESS test_code
 
 [documentation]
 DO0001 AVOID docstrings WHEN purpose_evident_from_name_and_parameters
