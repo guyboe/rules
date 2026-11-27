@@ -4,7 +4,7 @@
 GE0001 PREFER simple_design OVER deduplication WHEN principles_conflict
 GE0002 AVOID speculative_abstractions
 GE0003 PREFER walrus_operator OVER separate_assignment_and_check WHEN assignment_precedes_condition_within_scope AND assigned_value_is_reused
-GE0004 FORBID magic_constants
+GE0004 FORBID magic_constants UNLESS test_code
 
 [filesystem]
 FI0001 PREFER pathlib.Path OVER os.path WHEN manipulating_filesystem_paths

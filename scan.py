@@ -48,7 +48,7 @@ POLICY_ID = re.compile(r"^([A-Z]{2}\d{4})\b", re.MULTILINE)
 SKIP_DIRS = (".venv", "venv", "node_modules", "__pycache__")
 
 Finding = tuple[str, int, str, str]
-Detector = Callable[[Node], list[tuple[int, str]]]
+Detector = Callable[..., list[tuple[int, str]]]
 
 EXIT_ERROR = 2  # usage or scanner failure
 
@@ -221,7 +221,7 @@ def main(argv: list[str] | None = None) -> int:
         except OSError as exception:
             return fail(f"cannot read {file}: {exception}")
         for rule_id, detector in loaded.items():
-            for line, reason in detector(tree.root_node):
+            for line, reason in detector(tree.root_node, path=str(file)):
                 finding = (str(file), line, rule_id, reason)
                 (confirmed if rule_id in automatic else candidate).append(finding)
     file_count = len(files)

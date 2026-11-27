@@ -76,7 +76,7 @@ def mentioned(name: str, tester: Node) -> bool:
     return any(node.type == "identifier" and node.text == name.encode() for node in walk(condition))
 
 
-def detect(root: Node) -> list[tuple[int, str]]:
+def detect(root: Node, path: str = "") -> list[tuple[int, str]]:
     findings: list[tuple[int, str]] = []
     for node in walk(root):
         if node.type not in TESTERS:

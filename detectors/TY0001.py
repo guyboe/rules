@@ -24,7 +24,7 @@ def walk(root: Node) -> Iterator[Node]:
 TRUNCATE_AT = 24  # keep a quoted literal short in the finding message
 
 
-def detect(root: Node) -> list[tuple[int, str]]:
+def detect(root: Node, path: str = "") -> list[tuple[int, str]]:
     findings: list[tuple[int, str]] = []
     for node in walk(root):
         if node.type != "comparison_operator":

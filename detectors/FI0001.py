@@ -15,7 +15,7 @@ def walk(root: Node) -> Iterator[Node]:
         stack.extend(reversed(node.children))
 
 
-def detect(root: Node) -> list[tuple[int, str]]:
+def detect(root: Node, path: str = "") -> list[tuple[int, str]]:
     findings: list[tuple[int, str]] = []
     for node in walk(root):
         if node.type == "attribute":

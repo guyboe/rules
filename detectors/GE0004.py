@@ -1,13 +1,16 @@
-"""GE0004 — FORBID magic_constants.
+"""GE0004 — FORBID magic_constants UNLESS test_code.
 
 Candidate detector: reports bare numeric literals outside a binding — the
 glossary definition of a constant embedded in code. A literal assigned to a
 name is skipped (already named; the agent still judges the constants block),
 as are 0, 1, -1, enum members, and numeric operators the detector cannot
-read intent from. The agent checks the glossary condition before reporting.
+read intent from. The UNLESS test_code condition holds for test files
+(test_*.py, *_test.py, conftest.py, anything under a tests directory), so
+detect() takes the file path and returns nothing for test code.
 """
 
 from collections.abc import Iterator
+from pathlib import PurePosixPath
 
 from tree_sitter import Node
 
@@ -62,7 +65,17 @@ def enum_member(node: Node) -> bool:
     return container is not None and container.type == "class_definition"
 
 
-def detect(root: Node) -> list[tuple[int, str]]:
+def is_test_file(path: str) -> bool:
+    """The UNLESS test_code condition at file granularity."""
+    pure = PurePosixPath(path)
+    if pure.name == "conftest.py" or pure.name.startswith("test_") or pure.name.endswith("_test.py"):
+        return True
+    return any(part in ("tests", "test") for part in pure.parts[:-1])
+
+
+def detect(root: Node, path: str = "") -> list[tuple[int, str]]:
+    if is_test_file(path):
+        return []
     findings: list[tuple[int, str]] = []
     for node in walk(root):
         if node.type not in NUMBERS:

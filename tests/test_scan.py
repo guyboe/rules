@@ -171,7 +171,7 @@ class TestDetectorVerdicts:
     """Detector unit tests run through a PEP 723 probe with tree-sitter."""
 
     @staticmethod
-    def run_detector(rule_id: str, source: str) -> list[int]:
+    def run_detector(rule_id: str, source: str, path: str = "") -> list[int]:
         probe = textwrap.dedent(
             f"""
             import sys
@@ -183,7 +183,7 @@ class TestDetectorVerdicts:
             module = __import__({rule_id!r})
             parser = Parser(Language(tree_sitter_python.language()))
             tree = parser.parse({source!r}.encode("utf-8"))
-            for line, reason in module.detect(tree.root_node):
+            for line, reason in module.detect(tree.root_node, path={path!r}):
                 print(line)
             """
         )
@@ -245,6 +245,14 @@ class TestDetectorVerdicts:
 
     def test_ge0004_reports_unbound_literal(self) -> None:
         assert self.run_detector("GE0004", "seconds = day / 86400\n") == [1]
+
+    def test_ge0004_spares_test_file_by_path(self) -> None:
+        source = "seconds = day / 86400\n"
+        for path in ("tests/test_speed.py", "pkg/module_test.py", "tests/conftest.py", "test_speed.py"):
+            assert self.run_detector("GE0004", source, path=path) == [], path
+
+    def test_ge0004_still_reports_outside_tests(self) -> None:
+        assert self.run_detector("GE0004", "seconds = day / 86400\n", path="pkg/speed.py") == [1]
 
     def test_ge0004_accepts_named_upper_constant(self) -> None:
         assert self.run_detector("GE0004", "SECONDS = 86400\n") == []
