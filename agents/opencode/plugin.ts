@@ -11,7 +11,6 @@
  * tests; importing this module has no side effects.
  */
 
-import { Plugin } from "@opencode/plugin"
 import { createHash } from "node:crypto"
 import { appendFileSync, readFileSync, realpathSync } from "node:fs"
 import { dirname, join } from "node:path"
@@ -230,11 +229,16 @@ export async function commitGate(
   )
 }
 
-export default Plugin.define({
+// Plain object, not Plugin.define: single-file plugins in ~/.config/opencode/plugins
+// cannot resolve the @opencode/plugin package (same shape as the working
+// simple-english.js plugin on OpenCode 2.x). Zero npm deps.
+export default {
   id: "rules",
   async setup(ctx: any) {
     debug("setup reached, ctx keys:", Object.keys(ctx ?? {}).length)
-    const project = ctx.location?.project ?? ctx.directory ?? process.cwd()
+    // git -C needs a directory string; project metadata is an object.
+    const project: string =
+      ctx.location?.project?.directory ?? ctx.location?.directory ?? process.cwd()
 
     const controller = new AbortController()
     void (async () => {
@@ -259,7 +263,9 @@ export default Plugin.define({
     await ctx.tool.hook("execute.before", async (event: any) => {
       debug("hook fired", event?.tool, String(event?.input?.command ?? "").slice(0, 80))
       if (noteDue()) await wakeOnce()
-      const block = await commitGate(ctx, event, project)
+      // OpenCode's shell tool is `bash`; accept both names for safety.
+      const toolEvent = { ...event, tool: ["bash", "shell"].includes(String(event?.tool)) ? "shell" : event?.tool }
+      const block = await commitGate(ctx, toolEvent, project)
       if (block !== null) {
         debug("blocked")
         throw new Error(block)
@@ -268,7 +274,7 @@ export default Plugin.define({
 
     return () => controller.abort()
   },
-})
+}
 
 /** Pull the last rules-check-report body out of a JSON-serialized message list. */
 export function findReport(serialized: string): string {
