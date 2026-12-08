@@ -59,7 +59,11 @@ export function rulesBin(root: string): string {
 }
 
 export function isCommitCommand(command: string): boolean {
-  const tokens = command.split(/(?:\s|&&|;|\||\(|\))+/).filter(Boolean)
+  // Drop quoted segments first: a command that only MENTIONS `git commit`
+  // inside a string (an echo, a prompt passed to another tool) must not gate,
+  // while `git commit -m "message"` keeps matching after its quoted message.
+  const unquoted = command.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, " ")
+  const tokens = unquoted.split(/(?:\s|&&|;|\||\(|\))+/).filter(Boolean)
   return tokens.some((t, i) => t === "git" && tokens[i + 1] === "commit")
 }
 

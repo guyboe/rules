@@ -74,6 +74,9 @@ describe("isCommitCommand", () => {
     expect(isCommitCommand("git status")).toBe(false)
     expect(isCommitCommand("git log --oneline")).toBe(false)
     expect(isCommitCommand("echo commit")).toBe(false)
+    expect(isCommitCommand('opencode run "please git commit now"')).toBe(false)
+    expect(isCommitCommand("echo 'run git commit daily'")).toBe(false)
+    expect(isCommitCommand('git commit -m "fix the bug"')).toBe(true)
   })
 })
 
