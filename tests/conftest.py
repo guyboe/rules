@@ -30,15 +30,22 @@ def store(tmp_path: Path) -> Path:
         "agents/opencode/embed.md",
         "agents/opencode/rules.add.md",
         "agents/opencode/rules.check.md",
+        "hooks/pre-commit",
     ):
         path = target / name
         path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / name, path)
     shutil.copytree(ROOT / "detectors", target / "detectors", dirs_exist_ok=True)
+    hook = target / "hooks" / "pre-commit"
+    hook.chmod(0o755)
     return target
 
 
-def run(store: Path | None, *args: str) -> subprocess.CompletedProcess[str]:
+def run(
+    store: Path | None,
+    *args: str,
+    cwd: Path | None = None,
+) -> subprocess.CompletedProcess[str]:
     env = dict(os.environ)
     if store is not None:
         env["RULES_DIR"] = str(store)
@@ -47,6 +54,7 @@ def run(store: Path | None, *args: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         env=env,
+        cwd=None if cwd is None else str(cwd),
         check=False,
         timeout=60,
     )

@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Rules policy checkpoint: block the commit until the agent-run policy check
+# is recorded for exactly the staged Python files at the current policy
+# content. The check itself stays an agent reading the policy; this hook is a
+# checkpoint, not a linter.
+#
+# Protocol when blocked:
+#   rules check        (OpenCode: /rules/check) — run the policy pass
+#   rules check-done   — record it for the staged files
+#   git commit again
+set -u
+
+store="${RULES_DIR:-$HOME/development/rules}"
+bin="$store/bin/rules"
+if [ ! -x "$bin" ]; then
+  bin="$(command -v rules 2>/dev/null || true)"
+fi
+if [ -z "${bin:-}" ] || [ ! -x "$bin" ]; then
+  echo "Rules policy checkpoint: the 'rules' tool is missing (looked in $store)." >&2
+  echo "Say so and stop code work until the store is installed:" >&2
+  echo "  curl -fsSL https://raw.githubusercontent.com/guyboe/rules/main/install.sh | bash" >&2
+  exit 1
+fi
+
+staged="$(git diff --cached --name-only --diff-filter=d)"
+python_files="$(printf '%s\n' "$staged" | grep -E '\.py$' || true)"
+if [ -z "$python_files" ]; then
+  exit 0
+fi
+
+fingerprint="$("$bin" fingerprint)" || {
+  echo "Rules policy checkpoint: 'rules fingerprint' failed." >&2
+  exit 1
+}
+marker="$(git rev-parse --git-path rules-check)"
+
+missing="$(printf '%s\n' "$python_files" | sort | comm -23 - <(sort "$marker" 2>/dev/null || true) || true)"
+if [ ! -f "$marker" ]; then
+  missing="$(printf '%s\n' "$python_files" | sort)"
+  recorded_fp=""
+elif [ "$(head -n 1 "$marker")" != "$fingerprint" ]; then
+  missing="$(printf '%s\n' "$python_files" | sort)"
+  recorded_fp="$(head -n 1 "$marker")"
+fi
+
+if [ -z "$missing" ]; then
+  exit 0
+fi
+
+{
+  echo "COMMIT BLOCKED by the Rules policy checkpoint: no current check covers every staged Python file."
+  if [ -n "${recorded_fp:-}" ]; then
+    echo "The recorded check is for policy content $recorded_fp; the policy is now $fingerprint."
+  fi
+  echo "Staged .py files needing coverage:"
+  printf '  %s\n' $missing
+  echo "Protocol: run the policy check over ALL of them ('rules check' prints the prompt;"
+  echo "in OpenCode run /rules/check), fix what it finds, then record and commit again:"
+  echo "  rules check-done"
+  echo "  git commit ..."
+  echo "A deliberate bypass stays available: git commit --no-verify."
+} >&2
+exit 1

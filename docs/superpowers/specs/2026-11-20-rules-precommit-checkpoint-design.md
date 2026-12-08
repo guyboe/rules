@@ -111,3 +111,28 @@ teaches the protocol at the moment of the commit.
 - Whether `rules check-done` also prints the recorded count for confirmation
   (recommended: yes, one line).
 - README wording if the consumer-install section already documents `rules init`.
+
+## Amendment 2026-12-08 (decided with the user)
+
+- **Installation into a project is explicit**: a new `rules hook install`
+  subcommand, run once in the project by the user or the agent. The
+  non-goal above stands (nothing auto-installs); `rules init` prints the
+  command instead of the bare symlink line.
+- **Detection order** in `rules hook install`, operating on the repo in the
+  current working directory, hooks dir resolved with
+  `git rev-parse --git-path hooks` (respects `core.hooksPath`):
+  1. `.pre-commit-config.yaml` in the repo root → insert a `repo: local`
+     hook (id `rules-check`, `entry: <store>/hooks/pre-commit`,
+     `language: system`, `pass_filenames: false`, `types: [python]`), then
+     remind about `pre-commit install`.
+  2. An existing `<hooks dir>/pre-commit` → chain: append a
+     `# >>> rules checkpoint >>>` guarded invocation of the store hook;
+     markers make reruns idempotent.
+  3. No existing hook → symlink `<store>/hooks/pre-commit` into the hooks
+     dir.
+- **The OpenCode plugin's block message** gains one line: terminal commits
+  bypass the plugin gate; `rules hook install` enforces the same checkpoint
+  there.
+- The check.md symlink gap named above is fixed by `install.sh` (shipped
+  in the OpenCode-plugin work).
+- `hooks/pre-commit` is added to `SERVED` so `rules get` can print it.

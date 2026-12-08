@@ -25,6 +25,11 @@ runs the `/rules/check` command; a bare agent runs `rules check` and
 follows the printed prompt over the same target. Fix or report every
 finding before committing.
 
+In a project with the checkpoint hook installed, git enforces this: the
+commit stays blocked until `rules check-done` records the check for the
+staged Python files at the current policy content. Install it once in a
+project with `rules hook install`.
+
 ### When you need a rule explained: read the store
 
 `rules show` lists scopes with their policy counts; `rules show

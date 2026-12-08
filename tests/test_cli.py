@@ -105,9 +105,7 @@ class TestShow:
     def test_show_by_id(self, store: Path) -> None:
         result = run(store, "show", "EX0001")
         assert result.returncode == 0
-        assert result.stdout.strip().splitlines() == [
-            "EX0001 FORBID bare_except"
-        ]
+        assert result.stdout.strip().splitlines() == ["EX0001 FORBID bare_except"]
 
     def test_show_unknown_topic(self, store: Path) -> None:
         result = run(store, "show", "nonsense")
@@ -269,3 +267,166 @@ class TestValidate:
         result = run(store, "validate")
         assert result.returncode == 1
         assert "PREFER requires OVER" in result.stderr
+
+
+def make_repo(tmp_path: Path) -> Path:
+    repo = tmp_path / "proj"
+    repo.mkdir()
+    for args in (["init", "-q"], ["config", "user.name", "t"], ["config", "user.email", "t@t"]):
+        subprocess.run(["git", "-C", str(repo), *args], check=True)
+    (repo / "README.md").write_text("x\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-qm", "init"], check=True)
+    return repo
+
+
+def stage(repo: Path, *paths: str) -> None:
+    subprocess.run(["git", "-C", str(repo), "add", *paths], check=True)
+
+
+class TestFingerprint:
+    def test_prints_twelve_hex_chars(self, store: Path) -> None:
+        result = run(store, "fingerprint")
+        assert result.returncode == 0, result.stderr
+        assert len(result.stdout.strip()) == 12
+        int(result.stdout.strip(), 16)
+
+    def test_stable_across_calls(self, store: Path) -> None:
+        assert run(store, "fingerprint").stdout == run(store, "fingerprint").stdout
+
+    def test_changes_when_policy_content_changes(self, store: Path) -> None:
+        before = run(store, "fingerprint").stdout
+        (store / "semantics.md").write_text("changed\n", encoding="utf-8")
+        assert run(store, "fingerprint").stdout != before
+
+    def test_missing_store_fails(self, tmp_path: Path) -> None:
+        result = run(tmp_path / "absent", "fingerprint")
+        assert result.returncode == 2
+        assert "not installed" in result.stderr
+
+
+class TestCheckDone:
+    def test_outside_repository_fails(self, tmp_path: Path, store: Path) -> None:
+        plain = tmp_path / "plain"
+        plain.mkdir()
+        result = run(store, "check-done", cwd=plain)
+        assert result.returncode == 2
+        assert "repository" in result.stderr
+
+    def test_records_staged_python_files_under_the_fingerprint(self, tmp_path: Path, store: Path) -> None:
+        repo = make_repo(tmp_path)
+        (repo / "a.py").write_text("x = 1\n", encoding="utf-8")
+        (repo / "b.py").write_text("y = 2\n", encoding="utf-8")
+        (repo / "c.md").write_text("m\n", encoding="utf-8")
+        stage(repo, "a.py", "b.py", "c.md")
+        result = run(store, "check-done", cwd=repo)
+        assert result.returncode == 0, result.stderr
+        lines = (repo / ".git" / "rules-check").read_text().splitlines()
+        assert lines[0] == run(store, "fingerprint").stdout.strip()
+        assert lines[1:] == ["a.py", "b.py"]
+
+    def test_prints_one_confirmation_line(self, tmp_path: Path, store: Path) -> None:
+        repo = make_repo(tmp_path)
+        (repo / "a.py").write_text("x = 1\n", encoding="utf-8")
+        stage(repo, "a.py")
+        result = run(store, "check-done", cwd=repo)
+        assert result.returncode == 0
+        assert len(result.stdout.strip().splitlines()) == 1
+        assert "2" not in result.stdout.split()[0]  # count matches staged set
+        assert run(store, "fingerprint").stdout.strip() in result.stdout
+
+    def test_rewrites_wholesale_from_the_current_stage(self, tmp_path: Path, store: Path) -> None:
+        repo = make_repo(tmp_path)
+        (repo / "a.py").write_text("x = 1\n", encoding="utf-8")
+        (repo / "b.py").write_text("y = 2\n", encoding="utf-8")
+        stage(repo, "a.py")
+        run(store, "check-done", cwd=repo)
+        subprocess.run(["git", "-C", str(repo), "restore", "--staged", "a.py"], check=True)
+        stage(repo, "b.py")
+        run(store, "check-done", cwd=repo)
+        lines = (repo / ".git" / "rules-check").read_text().splitlines()
+        assert lines[1:] == ["b.py"]
+
+    def test_staged_deletions_are_not_recorded(self, tmp_path: Path, store: Path) -> None:
+        repo = make_repo(tmp_path)
+        (repo / "gone.py").write_text("x = 1\n", encoding="utf-8")
+        stage(repo, "gone.py")
+        subprocess.run(["git", "-C", str(repo), "commit", "-qm", "add gone"], check=True)
+        (repo / "gone.py").unlink()
+        stage(repo, "gone.py")
+        result = run(store, "check-done", cwd=repo)
+        assert result.returncode == 0
+        lines = (repo / ".git" / "rules-check").read_text().splitlines()
+        assert "gone.py" not in lines
+
+
+class TestHookInstall:
+    def test_outside_repository_fails(self, tmp_path: Path, store: Path) -> None:
+        plain = tmp_path / "plain"
+        plain.mkdir()
+        result = run(store, "hook", "install", cwd=plain)
+        assert result.returncode == 2
+        assert "repository" in result.stderr
+
+    def test_unknown_argument_fails(self, tmp_path: Path, store: Path) -> None:
+        repo = make_repo(tmp_path)
+        result = run(store, "hook", "remove", cwd=repo)
+        assert result.returncode == 2
+
+    def test_fresh_repository_gets_a_symlink(self, tmp_path: Path, store: Path) -> None:
+        repo = make_repo(tmp_path)
+        result = run(store, "hook", "install", cwd=repo)
+        assert result.returncode == 0, result.stderr
+        hook = repo / ".git" / "hooks" / "pre-commit"
+        assert hook.is_symlink()
+        assert hook.resolve() == (store / "hooks" / "pre-commit").resolve()
+        assert hook.stat().st_mode & 0o111
+
+    def test_existing_hook_is_chained_with_markers(self, tmp_path: Path, store: Path) -> None:
+        repo = make_repo(tmp_path)
+        existing = repo / ".git" / "hooks" / "pre-commit"
+        existing.parent.mkdir(parents=True, exist_ok=True)
+        existing.write_text("#!/bin/sh\necho keep\n", encoding="utf-8")
+        existing.chmod(0o755)
+        result = run(store, "hook", "install", cwd=repo)
+        assert result.returncode == 0, result.stderr
+        text = existing.read_text(encoding="utf-8")
+        assert "echo keep" in text
+        assert ">>> rules checkpoint >>>" in text
+        assert "<<< rules checkpoint <<<" in text
+        assert str(store / "hooks" / "pre-commit") in text
+        run(store, "hook", "install", cwd=repo)
+        assert existing.read_text(encoding="utf-8").count(">>> rules checkpoint >>>") == 1
+
+    def test_precommit_framework_config_gains_a_local_entry(self, tmp_path: Path, store: Path) -> None:
+        repo = make_repo(tmp_path)
+        config = repo / ".pre-commit-config.yaml"
+        config.write_text(
+            "repos:\n"
+            "  - repo: https://github.com/pre-commit/pre-commit-hooks\n"
+            "    rev: v4.0.0\n"
+            "    hooks:\n"
+            "      - id: trailing-whitespace\n",
+            encoding="utf-8",
+        )
+        result = run(store, "hook", "install", cwd=repo)
+        assert result.returncode == 0, result.stderr
+        text = config.read_text(encoding="utf-8")
+        assert "- repo: local" in text
+        assert "id: rules-check" in text
+        assert f"entry: {store / 'hooks' / 'pre-commit'}" in text
+        assert "pass_filenames: false" in text
+        assert "types: [python]" in text
+        assert "pre-commit install" in result.stdout
+        run(store, "hook", "install", cwd=repo)
+        assert config.read_text(encoding="utf-8").count("id: rules-check") == 1
+
+    def test_core_hooks_path_is_respected(self, tmp_path: Path, store: Path) -> None:
+        repo = make_repo(tmp_path)
+        subprocess.run(["git", "-C", str(repo), "config", "core.hooksPath", ".githooks"], check=True)
+        (repo / ".githooks").mkdir()
+        result = run(store, "hook", "install", cwd=repo)
+        assert result.returncode == 0, result.stderr
+        hook = repo / ".githooks" / "pre-commit"
+        assert hook.is_symlink()
+        assert hook.resolve() == (store / "hooks" / "pre-commit").resolve()

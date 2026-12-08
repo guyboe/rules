@@ -50,6 +50,9 @@ fi
 hooks="$(git -C "$rules_dir" config core.hooksPath)"
 [ "$hooks" = ".githooks" ] || fail "core.hooksPath not set ($hooks)"
 
+# rules checkpoint chained into the store's own validate hook
+grep -q ">>> rules checkpoint >>>" "$rules_dir/.githooks/pre-commit" || fail "checkpoint not chained into .githooks/pre-commit"
+
 # opencode command symlinks
 cmd_dir="$home/.config/opencode/commands/rules"
 [ -L "$cmd_dir/add.md" ] || fail "add.md symlink missing"
@@ -75,5 +78,6 @@ if ! bash "$rules_dir/install.sh" > "$sandbox/run2.log" 2>&1; then
 fi
 [ "$(readlink "$plugin")" = "$rules_dir/agents/opencode/plugin.ts" ] || fail "rerun broke plugin symlink"
 "$home/.local/bin/rules" version > /dev/null || fail "rerun broke rules"
+[ "$(grep -c ">>> rules checkpoint >>>" "$rules_dir/.githooks/pre-commit")" = "1" ] || fail "rerun duplicated the checkpoint chain"
 
 echo "install.sh sandbox test: OK"

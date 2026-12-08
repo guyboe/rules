@@ -17,12 +17,21 @@
   rules edit       open the store in $EDITOR.
   rules init       print the install block.
   rules prompt     print the paragraph for a project's AGENTS.md.
+  rules fingerprint  print the policy-content hash the pre-commit
+                   checkpoint binds a recorded check to.
+  rules check-done record the policy check for the staged Python files in
+                   the repository of the current directory (the pre-commit
+                   marker).
+  rules hook install  install the pre-commit checkpoint into the repository
+                   of the current directory: a pre-commit framework entry,
+                   a chain into an existing hook, or a fresh symlink.
 
 The store lives in ~/development/rules, or in $RULES_DIR if set.
 """
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -34,6 +43,10 @@ GLOSSARY = "python.glossary"
 EMBED = "agents/opencode/embed.md"
 ADD_COMMAND = "agents/opencode/rules.add.md"
 CHECK_COMMAND = "agents/opencode/rules.check.md"
+HOOK = "hooks/pre-commit"
+MARKER = "rules-check"
+FINGERPRINT_INPUT = (POLICY, GLOSSARY, "rules.tx", "semantics.md")
+FINGERPRINT_LENGTH = 12
 LANGUAGE = "v1.1"
 SCAN_TIMEOUT = 300  # seconds; the scanner parses whole repositories
 SERVED = (
@@ -47,6 +60,7 @@ SERVED = (
     "agents/opencode/embed.md",
     "agents/opencode/rules.add.md",
     "agents/opencode/rules.check.md",
+    HOOK,
 )
 
 
@@ -223,6 +237,10 @@ Manual equivalent:
 Add this paragraph to each project's AGENTS.md:
 
 {paragraph}
+Let git enforce the check in a project (run once, in the project):
+
+  rules hook install
+
 Version control of the store itself:
 
   git -C {store} remote add origin <url>
@@ -282,6 +300,158 @@ def cmd_version(store: Path) -> int:
     return 0
 
 
+def policy_fingerprint(store: Path) -> str:
+    """First 12 hex chars of the sha256 over name and content of each policy file."""
+    digest = hashlib.sha256()
+    for name in FINGERPRINT_INPUT:
+        digest.update(name.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update((store / name).read_bytes())
+        digest.update(b"\0")
+    return digest.hexdigest()[:FINGERPRINT_LENGTH]
+
+
+def repository_paths() -> tuple[Path, Path] | None:
+    """(toplevel, gitdir) of the repository in the current working directory."""
+    result = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel", "--git-dir"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        return None
+    toplevel, gitdir = result.stdout.splitlines()[:2]
+    return Path(toplevel).resolve(), Path(gitdir).resolve()
+
+
+def hooks_directory(toplevel: Path) -> Path:
+    """The hooks directory git actually uses, honoring core.hooksPath."""
+    result = subprocess.run(
+        ["git", "-C", str(toplevel), "rev-parse", "--git-path", "hooks"],
+        capture_output=True,
+        text=True,
+        cwd=str(toplevel),
+        check=False,
+    )
+    relative = result.stdout.strip()
+    return (toplevel / relative).resolve() if result.returncode == 0 and relative else toplevel / ".git" / "hooks"
+
+
+def staged_python_files(toplevel: Path) -> list[str]:
+    """Sorted staged .py paths; staged deletions are not a check target."""
+    result = subprocess.run(
+        ["git", "-C", str(toplevel), "diff", "--cached", "--name-only", "--diff-filter=d"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return sorted(line for line in result.stdout.splitlines() if line.endswith(".py"))
+
+
+def cmd_fingerprint(store: Path) -> int:
+    missing = [name for name in FINGERPRINT_INPUT if not (store / name).is_file()]
+    if missing:
+        return fail(f"rules not installed: {store} lacks {', '.join(missing)}; run rules init")
+    print(policy_fingerprint(store))
+    return 0
+
+
+def cmd_check_done(store: Path) -> int:
+    paths = repository_paths()
+    if paths is None:
+        return fail("check-done must run inside a git repository")
+    toplevel, gitdir = paths
+    if not (store / POLICY).is_file():
+        return fail(f"rules not installed: {store} has no {POLICY}; run rules init")
+    files = staged_python_files(toplevel)
+    marker = gitdir / MARKER
+    marker.write_text("\n".join([policy_fingerprint(store), *files]) + "\n", encoding="utf-8")
+    print(f"recorded {len(files)} python file(s) at {policy_fingerprint(store)}")
+    return 0
+
+
+CHAIN_BEGIN = "# >>> rules checkpoint >>>"
+CHAIN_END = "# <<< rules checkpoint <<<"
+
+
+def chain_block(store_hook: Path) -> str:
+    return (
+        f"{CHAIN_BEGIN}\n"
+        f"rules_checkpoint={store_hook}\n"
+        "# The checkpoint blocks the commit until the agent-run policy check\n"
+        "# is recorded: rules check, then rules check-done, then commit again.\n"
+        '[ -x "$rules_checkpoint" ] && "$rules_checkpoint"\n'
+        "checkpoint_status=$?\n"
+        '[ "$checkpoint_status" -ne 0 ] && exit "$checkpoint_status"\n'
+        f"{CHAIN_END}\n"
+    )
+
+
+def install_framework_entry(config: Path, store_hook: Path) -> bool:
+    """Append a repo:local entry to a pre-commit framework config; False when one exists."""
+    text = config.read_text(encoding="utf-8")
+    if "id: rules-check" in text:
+        return False
+    indent = "  "
+    for line in text.splitlines():
+        stripped = line.lstrip()
+        if stripped.startswith("- repo:"):
+            indent = " " * (len(line) - len(stripped))
+            break
+    entry = (
+        f"{indent}- repo: local\n"
+        f"{indent}  hooks:\n"
+        f"{indent}    - id: rules-check\n"
+        f"{indent}      name: rules policy checkpoint\n"
+        f"{indent}      entry: {store_hook}\n"
+        f"{indent}      language: system\n"
+        f"{indent}      pass_filenames: false\n"
+        f"{indent}      types: [python]"
+    )
+    config.write_text(text.rstrip("\n") + "\n" + entry + "\n", encoding="utf-8")
+    return True
+
+
+def cmd_hook(store: Path, args: list[str]) -> int:
+    if args[:1] != ["install"]:
+        return fail("usage: rules hook install")
+    if (paths := repository_paths()) is None:
+        return fail("hook install must run inside a git repository")
+    toplevel, _gitdir = paths
+    if not (store_hook := store / HOOK).is_file():
+        return fail(f"store is incomplete: {HOOK} is missing; run rules init")
+    if (framework_config := toplevel / ".pre-commit-config.yaml").is_file():
+        if install_framework_entry(framework_config, store_hook):
+            print(f"added the rules-check entry to {framework_config}")
+            print("run `pre-commit install` to activate the framework's hooks")
+        else:
+            print("rules-check entry already present in the framework config")
+        return 0
+    hooks_dir = hooks_directory(toplevel)
+    hooks_dir.mkdir(parents=True, exist_ok=True)
+    if (target := hooks_dir / "pre-commit").is_symlink():
+        if Path(os.path.realpath(target)) == store_hook.resolve():
+            print("rules checkpoint already installed (symlink)")
+            return 0
+        target.unlink()
+        os.symlink(store_hook, target)
+        print(f"relinked {target} to the rules checkpoint")
+        return 0
+    if target.exists():
+        text = target.read_text(encoding="utf-8", errors="replace")
+        if CHAIN_BEGIN in text:
+            print("rules checkpoint already chained into the existing hook")
+            return 0
+        with target.open("a", encoding="utf-8") as handle:
+            handle.write("\n" + chain_block(store_hook))
+        print(f"chained the rules checkpoint into {target}")
+        return 0
+    os.symlink(store_hook, target)
+    print(f"installed the rules checkpoint: {target} -> {store_hook}")
+    return 0
+
+
 COMMANDS = {
     "wake": lambda store, args: cmd_wake(store),
     "show": lambda store, args: cmd_show(store, args[0] if args else None),
@@ -294,6 +464,9 @@ COMMANDS = {
     "prompt": lambda store, args: cmd_prompt(store),
     "check": lambda store, args: cmd_check(store),
     "scan": lambda store, args: cmd_scan(store, args),
+    "fingerprint": lambda store, args: cmd_fingerprint(store),
+    "check-done": lambda store, args: cmd_check_done(store),
+    "hook": lambda store, args: cmd_hook(store, args),
 }
 
 

@@ -147,6 +147,7 @@ function reportBlock(
     `  <path>: OK`,
     `  <path>: ID0001, ID0002 — what and why`,
     `The gate compares the hash ${hash}; a report for an earlier state fails. After the report, commit again.`,
+    "Terminal commits bypass this gate: run `rules hook install` once in the project to enforce the same checkpoint there.",
     protocol,
   ].join("\n")
 }
@@ -219,11 +220,20 @@ export async function commitGate(
   if (state.verified.has(hash)) return null
 
   let report = ""
+  let fetchFailed = false
   try {
     const messages = await ctx.session?.context?.({ sessionID: event.sessionID })
     report = JSON.stringify(messages ?? [])
   } catch (e) {
+    fetchFailed = true
     console.warn("[rules] messages unavailable:", e)
+  }
+  if (fetchFailed) {
+    // Spec: verification failure = warn, allow. The first block already
+    // forced the report protocol into the loop once; blocking forever on an
+    // infra bug helps no one.
+    debug("messages fetch failed; allowing the commit")
+    return null
   }
   const result = parseReport(findReport(report), files, hash)
   if (result.ok) {

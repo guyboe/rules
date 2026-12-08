@@ -39,7 +39,7 @@ else
   git clone --quiet "$RULES_REPO" "$RULES_DIR"
 fi
 
-for needed in bin/rules python.rules python.glossary agents/opencode/plugin.ts; do
+for needed in bin/rules python.rules python.glossary agents/opencode/plugin.ts hooks/pre-commit; do
   [ -f "$RULES_DIR/$needed" ] || die "store incomplete: $RULES_DIR/$needed missing after clone"
 done
 
@@ -49,6 +49,10 @@ ln -sfn "$RULES_DIR/bin/rules" "$HOME/.local/bin/rules"
 
 # Commit hook in the store itself.
 git -C "$RULES_DIR" config core.hooksPath .githooks
+
+# The store's own commits carry the same policy checkpoint (chained into
+# .githooks/pre-commit, alongside the validate hook).
+(cd "$RULES_DIR" && "$HOME/.local/bin/rules" hook install) > /dev/null
 
 # OpenCode commands.
 cmd_dir="$HOME/.config/opencode/commands/rules"
