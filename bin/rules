@@ -443,8 +443,13 @@ def cmd_hook(store: Path, args: list[str]) -> int:
         if CHAIN_BEGIN in text:
             print("rules checkpoint already chained into the existing hook")
             return 0
-        with target.open("a", encoding="utf-8") as handle:
-            handle.write("\n" + chain_block(store_hook))
+        # Chain right after the shebang: an appended chain would never run
+        # when the existing hook ends with exec or an early exit.
+        lines = text.splitlines(keepends=True)
+        body_start = 1 if lines and lines[0].startswith("#!") else 0
+        head = "".join(lines[:body_start])
+        rest = "".join(lines[body_start:])
+        target.write_text(head + "\n" + chain_block(store_hook) + rest, encoding="utf-8")
         print(f"chained the rules checkpoint into {target}")
         return 0
     os.symlink(store_hook, target)
