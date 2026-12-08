@@ -21,6 +21,8 @@ command at the start of a session.
 | `agents/opencode/embed.md` | The paragraph for the OpenCode `instructions` entry. |
 | `agents/opencode/rules.add.md` | The template of the OpenCode `/rules/add` command. |
 | `agents/opencode/rules.check.md` | The template of the OpenCode `/rules/check` command: a policy pass over a repository or files, run before every commit. |
+| `agents/opencode/plugin.ts` | The OpenCode plugin: runs `rules wake` per session, gates `git commit` on a full rules-check-report over every changed `.py` file. |
+| `install.sh` | The `curl | bash` installer: store, `bin/rules`, hook, OpenCode commands and plugin. |
 | `bin/rules` | The command line tool. |
 
 ## Commands
@@ -46,6 +48,17 @@ command at the start of a session.
 by `rules pull`. A missing store is an error, never a silent fallback.
 
 ## Install on a machine
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/guyboe/rules/main/install.sh | bash
+```
+
+The script clones or updates the store (honor `RULES_DIR`, default
+`~/development/rules`; `RULES_REPO` overrides the remote), links
+`bin/rules` into `~/.local/bin`, installs the commit hook, links the
+OpenCode commands (`/rules/add`, `/rules/check`) and the OpenCode plugin,
+and prints the one line to add to `~/.config/opencode/opencode.json`.
+It is idempotent — safe to re-run. Manual equivalent:
 
 ```bash
 git clone <url> ~/development/rules
@@ -109,6 +122,8 @@ syntax only; it never scans project code.
 
 ```bash
 uv run --no-project --with pytest pytest tests -q
+bun test tests/rules_plugin.test.ts   # plugin helpers; needs bun
+bash tests/install.test.sh            # installer; needs git and a temp dir
 ```
 
 Tests marked `manual` run `uv` and need the textX package. The first run
