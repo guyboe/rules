@@ -1,4 +1,14 @@
 #!/bin/sh
 # Validate the policy and glossary on every commit. Same check as `rules validate`.
+
+# >>> rules checkpoint >>>
+rules_checkpoint=/home/guy/development/rules/hooks/pre-commit
+# The checkpoint blocks the commit until the agent-run policy check
+# is recorded: rules check, then rules check-done, then commit again.
+[ -x "$rules_checkpoint" ] && "$rules_checkpoint"
+checkpoint_status=$?
+[ "$checkpoint_status" -ne 0 ] && exit "$checkpoint_status"
+# <<< rules checkpoint <<<
+
 cd "$(git rev-parse --show-toplevel)" || exit 1
 exec uv run --no-project validate.py python.rules python.glossary
