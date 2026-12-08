@@ -154,7 +154,12 @@ const state = {
 
 async function runWake(root: string): Promise<string> {
   const bin = rulesBin(pluginRoot())
-  const proc = Bun.spawn([bin, "wake"], { stdout: "pipe", stderr: "pipe" })
+  let proc: ReturnType<typeof Bun.spawn>
+  try {
+    proc = Bun.spawn([bin, "wake"], { stdout: "pipe", stderr: "pipe" })
+  } catch (e) {
+    return `Rules store NOT activated: cannot run ${bin} (${e instanceof Error ? e.message : e}). Say so and stop code work until the store is installed (install.sh links bin/rules onto PATH).`
+  }
   const [out, err, code] = await Promise.all([
     new Response(proc.stdout).text(),
     new Response(proc.stderr).text(),
@@ -293,7 +298,10 @@ export function findReport(serialized: string): string {
       .filter(l => l.startsWith(REPORT_HEADER_PREFIX))
     if (headers.length === 0) return ""
     const last = headers[headers.length - 1]
-    const idx = texts.findIndex(t => t.includes(last))
+    // The block demand itself embeds the current hash, so several texts carry
+    // the header; the report is the chronologically LAST one (findLastIndex),
+    // not the demand text findIndex would return.
+    const idx = texts.findLastIndex(t => t.includes(last))
     return idx >= 0 ? texts[idx] : ""
   } catch {
     return ""
