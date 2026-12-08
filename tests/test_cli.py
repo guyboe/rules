@@ -152,15 +152,23 @@ class TestGet:
 
 class TestUsage:
     def test_usage_lists_commands(self) -> None:
+        """Typer reports an unknown command on stderr; the exit code stays 2."""
         result = run(None, "nonsense")
         assert result.returncode == 2
-        assert "wake" in result.stdout
-        assert "validate" in result.stdout
+        assert "nonsense" in result.stderr
 
     def test_no_arguments_prints_usage(self) -> None:
         result = run(None)
         assert result.returncode == 0
         assert "rules wake" in result.stdout
+
+
+class TestScriptMetadata:
+    def test_typer_version_is_pinned_in_the_script_header(self, store: Path) -> None:
+        header = (store / "bin" / "rules").read_text(encoding="utf-8")[:600]
+        assert "# /// script" in header
+        assert 'requires-python = ">=3.11"' in header
+        assert "typer==0.29.3" in header
 
 
 class TestPull:

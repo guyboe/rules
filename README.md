@@ -24,7 +24,7 @@ command at the start of a session.
 | `agents/opencode/rules.check.md` | The template of the OpenCode `/rules/check` command: a policy pass over a repository or files, run before every commit. |
 | `agents/opencode/plugin.ts` | The OpenCode plugin: runs `rules wake` per session, gates `git commit` on a full rules-check-report over every changed `.py` file. |
 | `install.sh` | The `curl | bash` installer: store, `bin/rules`, hook, OpenCode commands and plugin. |
-| `bin/rules` | The command line tool. |
+| `bin/rules` | The command line tool: a PEP 723 script (`typer==0.29.3` pinned in sources), run through uv. |
 
 ## Commands
 
@@ -52,6 +52,8 @@ command at the start of a session.
 by `rules pull`. A missing store is an error, never a silent fallback.
 
 ## Install on a machine
+
+Requires git and uv (uv manages Python; a system python3 is not needed).
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/guyboe/rules/main/install.sh | bash

@@ -20,9 +20,10 @@ require_bin() {
   command -v "$1" > /dev/null 2>&1 || die "$1 is required but not installed"
 }
 
-require_bin python3
 require_bin git
-command -v uv > /dev/null 2>&1 || say "note: uv not found; 'rules validate' will be skipped (install uv to enable it)"
+# bin/rules is a PEP 723 script run through uv (typer pinned in sources);
+# uv manages Python, so a system python3 is not needed.
+require_bin uv
 
 # Store: clone fresh (or update an existing checkout).
 if [ -d "$RULES_DIR/.git" ]; then
@@ -65,9 +66,11 @@ plugin_dir="$HOME/.config/opencode/plugins"
 mkdir -p "$plugin_dir"
 ln -sfn "$RULES_DIR/agents/opencode/plugin.ts" "$plugin_dir/rules-plugin.ts"
 
-# Policy syntax check (non-fatal: uv may be missing).
-if command -v uv > /dev/null 2>&1; then
-  "$HOME/.local/bin/rules" validate > /dev/null 2>&1 && say "rules validate: OK" || say "note: rules validate failed; run it manually"
+# Policy syntax check (non-fatal on failure).
+if "$HOME/.local/bin/rules" validate > /dev/null 2>&1; then
+  say "rules validate: OK"
+else
+  say "note: rules validate failed; run it manually"
 fi
 
 say ""

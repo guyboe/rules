@@ -20,6 +20,7 @@ def store(tmp_path: Path) -> Path:
     target = tmp_path / "rules-store"
     target.mkdir()
     for name in (
+        "bin/rules",
         "python.rules",
         "python.glossary",
         "rules.tx",
@@ -38,6 +39,7 @@ def store(tmp_path: Path) -> Path:
     shutil.copytree(ROOT / "detectors", target / "detectors", dirs_exist_ok=True)
     hook = target / "hooks" / "pre-commit"
     hook.chmod(0o755)
+    (target / "bin" / "rules").chmod(0o755)
     return target
 
 
