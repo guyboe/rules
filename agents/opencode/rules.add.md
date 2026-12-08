@@ -3,8 +3,8 @@ description: Add a policy to the rules store. Propose first. Apply after approva
 ---
 
 Add the policy described below to the Rules store. Read the store files with
-`rules get`. Write to the store at ~/development/rules (or $RULES_DIR when
-set).
+`rules get`. `RULES_DIR` picks the store path. The default store path is
+~/.local/share/rules.
 
 Policy request: $ARGUMENTS
 
@@ -17,7 +17,7 @@ Stage 1 (propose, read-only, one message):
    PREFER, AVOID, FORBID with the optional OVER, WHEN, UNLESS. Pick the most
    fitting existing scope. Assign the next free ID in that scope's two-letter
    pool (highest existing number in the pool + 1). Reuse an existing glossary
-   term when it fits.
+   term that fits.
 3. List every existing glossary term close in meaning to each new term. Reuse
    or rename instead of adding a near-duplicate.
 4. Present in one message: the rule line with its scope and a one-line
@@ -30,7 +30,7 @@ Stage 2 (apply, only after explicit approval):
 6. Add the rule line with its proposed ID to python.rules under the proposed
    scope. Add the new glossary lines to python.glossary in alphabetical order.
    If the request supersedes an existing rule, replace that line instead of
-   appending; the replacement takes a new ID and the old ID is retired.
+   appending. The replacement takes a new ID and the old ID is retired.
 7. Run `rules validate`. On failure, fix the presented text and run it again.
    Never commit a failing store. Never bypass the pre-commit hook.
 8. Commit the two files with "feat(<scope>): <one-line summary>".

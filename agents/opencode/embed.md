@@ -2,7 +2,7 @@
 
 Your policy is the Rules store:
 - The tool is `rules`
-- The store is in `~/development/rules`
+- The store is in `~/.local/share/rules` (`RULES_DIR` overrides)
 
 The policy governs every choice you make writing or refactoring code, and
 it outlives every session, compaction, model and vendor change. No project

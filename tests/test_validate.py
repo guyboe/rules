@@ -1,4 +1,4 @@
-"""Tests for bin/rules validate command and python.rules content."""
+"""Tests for the rules validate command and python.rules content."""
 
 from __future__ import annotations
 
@@ -13,31 +13,22 @@ from conftest import run
 pytestmark = pytest.mark.manual
 
 RULES_DIR = Path(__file__).resolve().parents[1]
-BIN_RULES = RULES_DIR / "bin" / "rules"
+PYPROJECT = RULES_DIR / "pyproject.toml"
 
 
-def pep723_block(source: str) -> str | None:
-    match = re.search(r"# /// script\n(.*?)# ///\n", source, re.DOTALL)
-    return match.group(1) if match else None
+class TestPyprojectMetadata:
+    """pyproject.toml carries every dependency, textX included, pinned."""
 
-
-class TestPep723Metadata:
-    """bin/rules carries every dependency inline, textX included."""
-
-    def test_block_present(self) -> None:
-        assert pep723_block(BIN_RULES.read_text(encoding="utf-8")), "PEP 723 script block missing"
+    def test_project_name_and_entry_point(self) -> None:
+        text = PYPROJECT.read_text(encoding="utf-8")
+        assert 'name = "rules"' in text
+        assert 'rules = "rules.cli:app"' in text
 
     def test_textx_pinned(self) -> None:
-        block = pep723_block(BIN_RULES.read_text(encoding="utf-8"))
-        assert block and "textx==4.4.0" in block
+        assert "textx==4.4.0" in PYPROJECT.read_text(encoding="utf-8")
 
     def test_requires_python(self) -> None:
-        block = pep723_block(BIN_RULES.read_text(encoding="utf-8"))
-        assert block and 'requires-python = ">=3.13"' in block
-
-    def test_docstring_mentions_uv_run(self) -> None:
-        header = BIN_RULES.read_text(encoding="utf-8")[:400]
-        assert "uv run" in header
+        assert 'requires-python = ">=3.13"' in PYPROJECT.read_text(encoding="utf-8")
 
 
 class TestUvRun:

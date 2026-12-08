@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-CLI = ROOT / "bin" / "rules"
 
 
 def pytest_configure(config):
@@ -20,7 +19,7 @@ def store(tmp_path: Path) -> Path:
     target = tmp_path / "rules-store"
     target.mkdir()
     for name in (
-        "bin/rules",
+        "pyproject.toml",
         "python.rules",
         "python.glossary",
         "rules.tx",
@@ -42,7 +41,6 @@ def store(tmp_path: Path) -> Path:
     )
     hook = target / "hooks" / "pre-commit"
     hook.chmod(0o755)
-    (target / "bin" / "rules").chmod(0o755)
     return target
 
 
@@ -52,14 +50,19 @@ def run(
     cwd: Path | None = None,
 ) -> subprocess.CompletedProcess[str]:
     env = dict(os.environ)
+    # A nested uv run must not see the outer uv environment pointer.
+    env.pop("VIRTUAL_ENV", None)
     if store is not None:
         env["RULES_DIR"] = str(store)
+    else:
+        # No store given: the checkout under test doubles as the data store.
+        env.setdefault("RULES_DIR", str(ROOT))
     return subprocess.run(
-        [str(CLI), *args],
+        ["uv", "run", "--frozen", "--project", str(ROOT), "rules", *args],
         capture_output=True,
         text=True,
         env=env,
         cwd=None if cwd is None else str(cwd),
         check=False,
-        timeout=60,
+        timeout=120,
     )

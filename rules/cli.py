@@ -1,14 +1,3 @@
-#!/usr/bin/env -S uv run --script
-# /// script
-# requires-python = ">=3.13"
-# dependencies = [
-#     "typer==0.29.3",
-#     "textx==4.4.0",
-#     "tree-sitter==0.27.0",
-#     "tree-sitter-python==0.25.0",
-#     "pyyaml==6.0.3",
-# ]
-# ///
 """Rules: the implementation-policy store for AI agents.
 
   rules wake       print the active policy. Run first, every session.
@@ -36,7 +25,9 @@
                    of the current directory: a pre-commit framework entry,
                    a chain into an existing hook, or a fresh symlink.
 
-The store lives in ~/development/rules, or in $RULES_DIR if set.
+The store lives in ~/.local/share/rules ($XDG_DATA_HOME honored), or in
+$RULES_DIR if set. The CLI itself is a uv tool: `uv tool install` puts a
+real launcher on PATH; `uv run rules` works inside the store checkout.
 """
 
 from __future__ import annotations
@@ -45,6 +36,8 @@ import hashlib
 import os
 import subprocess
 import sys
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as package_version
 from pathlib import Path
 
 import typer
@@ -65,6 +58,7 @@ SERVED = (
     "rules.tx",
     "glossary.tx",
     "semantics.md",
+    "rules/cli.py",
     "rules/validate.py",
     "rules/scan.py",
     HOOK,
@@ -85,11 +79,15 @@ def store_path() -> Path:
     override = os.environ.get("RULES_DIR")
     if override:
         return Path(override).expanduser()
-    return Path(__file__).resolve().parent.parent
+    data_home = os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share"
+    return Path(data_home).expanduser() / "rules"
 
 
-STORE = store_path()
-sys.path.insert(0, str(STORE))
+def tool_version() -> str:
+    try:
+        return package_version("rules")
+    except PackageNotFoundError:
+        return "source"
 
 
 def git(store: Path, *args: str, timeout: float = 5) -> subprocess.CompletedProcess[str] | None:
@@ -343,6 +341,7 @@ def scan(
 @app.command()
 def version() -> None:
     print(version_line(store_path()))
+    print(f"tool {tool_version()}")
 
 
 @app.command()
@@ -371,7 +370,11 @@ def init() -> None:
     if not paragraph:
         fail(f"store is incomplete: {EMBED} is missing")
     origin = git(store, "remote", "get-url", "origin")
-    remote = origin.stdout.strip() if origin is not None and origin.returncode == 0 and origin.stdout.strip() else "https://github.com/guyboe/rules.git"
+    remote = (
+        origin.stdout.strip()
+        if origin is not None and origin.returncode == 0 and origin.stdout.strip()
+        else "https://github.com/guyboe/rules.git"
+    )
     owner_repo = remote.removeprefix("git@github.com:").removeprefix("https://github.com/").removesuffix(".git")
     print(
         f"""Install the store on this machine:
@@ -380,7 +383,8 @@ def init() -> None:
 
 Manual equivalent:
 
-  ln -sfn {store}/bin/rules ~/.local/bin/rules
+  git clone {remote} {store}
+  uv tool install {store}
   rules validate
   git -C {store} config core.hooksPath .githooks
 
@@ -469,7 +473,7 @@ def install() -> None:
     hooks_dir = hooks_directory(toplevel)
     hooks_dir.mkdir(parents=True, exist_ok=True)
     if (target := hooks_dir / "pre-commit").is_symlink():
-        if Path(os.path.realpath(target)) == store_hook.resolve():
+        if target.resolve() == store_hook.resolve():
             print("rules checkpoint already installed (symlink)")
             return
         target.unlink()

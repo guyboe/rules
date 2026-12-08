@@ -1,6 +1,6 @@
 """Validate Rules and glossary syntax (textX) and their consistency.
 
-Imported by bin/rules (`rules validate`); paths come from the caller,
+Imported by rules.cli (`rules validate`); paths come from the caller,
 never from this module's location.
 """
 

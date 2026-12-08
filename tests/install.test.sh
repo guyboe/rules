@@ -42,9 +42,12 @@ if ! bash "$rules_dir/install.sh" > "$sandbox/run1.log" 2>&1; then
   fail "install.sh failed"
 fi
 
-# rules binary symlink
-[ -L "$home/.local/bin/rules" ] || fail "bin/rules symlink missing"
-[ "$(readlink "$home/.local/bin/rules")" = "$rules_dir/bin/rules" ] || fail "bin/rules symlink target"
+# rules on PATH: uv's own launcher, self-contained in uv's tools directory.
+# It must never link into the store checkout.
+[ -e "$home/.local/bin/rules" ] || fail "rules launcher missing on PATH"
+case "$(readlink "$home/.local/bin/rules" 2>/dev/null || true)" in
+  "$rules_dir"*) fail "rules links into the store checkout" ;;
+esac
 
 # git hooks path
 hooks="$(git -C "$rules_dir" config core.hooksPath)"

@@ -15,14 +15,14 @@ command at the start of a session.
 | `rules.tx` | The grammar of the policy language. |
 | `glossary.tx` | The grammar of the glossary language. |
 | `semantics.md` | How to read a rule, and the editing protocol. |
-| `bin/rules` | The command line tool: a PEP 723 script (`typer==0.29.3`, textX, tree-sitter, PyYAML pinned in sources), run through uv. |
-| `rules/` | The CLI's Python modules: `validate.py` (syntax and consistency check, textX), `scan.py` (tree-sitter scanner behind `rules scan`), `detectors/` (one module per mechanical policy, named by its policy ID). |
+| `pyproject.toml` | The CLI package: name, entry point (`rules = "rules.cli:app"`), and the pinned dependencies (typer, textX, tree-sitter, PyYAML). |
+| `rules/` | The CLI's Python modules. `cli.py` holds the typer commands. `validate.py` checks policy syntax with textX. `scan.py` is the scanner behind `rules scan`. `detectors/` holds one module per mechanical policy, named by its policy ID. |
 | `hooks/pre-commit` | The git checkpoint: blocks a commit until the policy check is recorded for the staged Python files. |
 | `agents/opencode/embed.md` | The paragraph for the OpenCode `instructions` entry. |
 | `agents/opencode/rules.add.md` | The template of the OpenCode `/rules/add` command. |
 | `agents/opencode/rules.check.md` | The template of the OpenCode `/rules/check` command: a policy pass over a repository or files, run before every commit. |
 | `agents/opencode/plugin.ts` | The OpenCode plugin: runs `rules wake` per session, gates `git commit` on a full rules-check-report over every changed `.py` file. |
-| `install.sh` | The `curl | bash` installer: store, `bin/rules`, hook, OpenCode commands and plugin. |
+| `install.sh` | The `curl | bash` installer: store, CLI (uv tool install), hook, OpenCode commands and plugin. |
 
 ## Commands
 
@@ -32,7 +32,7 @@ command at the start of a session.
 | `rules show` | List scopes with their policy counts |
 | `rules show <scope>` | Print the policies of one scope |
 | `rules show <target>` | Print the policies that name one target |
-| `rules show <ID>` | Print the policy with that ID, e.g. `EX0002` |
+| `rules show <ID>` | Print the policy with that ID, for example `EX0002` |
 | `rules get <file>` | Print `python.rules`, `python.glossary`, `rules.tx`, `glossary.tx`, `semantics.md`, the `rules` modules, `agents/opencode/embed.md`, `agents/opencode/rules.add.md` |
 | `rules validate` | Check `python.rules` and `python.glossary` syntax and consistency (textX) |
 | `rules scan` | Scan Python files for the mechanical policy patterns. `--format json` and `--format yaml` print the same data machine-readable |
@@ -51,45 +51,46 @@ by `rules pull`. A missing store is an error, never a silent fallback.
 
 ## Install on a machine
 
-Requires git and uv (uv manages Python; a system python3 is not needed).
+Requires git and uv. uv manages Python, so no system python3 is needed.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/guyboe/rules/main/install.sh | bash
 ```
 
-The script clones or updates the store (honor `RULES_DIR`, default
-`~/development/rules`; `RULES_REPO` overrides the remote), links
-`bin/rules` into `~/.local/bin`, installs the commit hook and chains the
-policy checkpoint into it, links the OpenCode commands (`/rules/add`,
-`/rules/check`) and the OpenCode plugin, and prints the `instructions`
-line for `opencode.json`. It is idempotent: safe to re-run any time.
-and prints the one line to add to `~/.config/opencode/opencode.json`.
-It is idempotent — safe to re-run. Manual equivalent:
+The script clones or updates the store. `RULES_DIR` overrides the
+location, `RULES_REPO` overrides the remote. The default location is
+`~/.local/share/rules`. The script installs the CLI with `uv tool
+install`, so `~/.local/bin/rules` is a real launcher that does not
+depend on the store checkout. The script also installs the commit hook
+and chains the policy checkpoint into it. It links the OpenCode
+commands (`/rules/add`, `/rules/check`) and the OpenCode plugin. It
+prints the `instructions` line for `opencode.json`. It is idempotent.
+Manual equivalent:
 
 ```bash
-git clone <url> ~/development/rules
-ln -sfn ~/development/rules/bin/rules ~/.local/bin/rules
+git clone <url> ~/.local/share/rules
+uv tool install ~/.local/share/rules
 rules validate
-git -C ~/development/rules config core.hooksPath .githooks
+git -C ~/.local/share/rules config core.hooksPath .githooks
 ```
 
 The last command installs the commit hook. It runs `rules validate`
 before every commit in the store, so a broken policy never lands.
 
-The default store path is `~/development/rules`, resolved from the
-symlink. Set `RULES_DIR` to use another path.
+Set `RULES_DIR` to use another store path. `XDG_DATA_HOME` moves the
+default.
 
 Install in OpenCode:
 
 ```bash
 mkdir -p ~/.config/opencode/commands/rules
-ln -sfn ~/development/rules/agents/opencode/rules.add.md ~/.config/opencode/commands/rules/add.md
-ln -sfn ~/development/rules/agents/opencode/rules.check.md ~/.config/opencode/commands/rules/check.md
+ln -sfn ~/.local/share/rules/agents/opencode/rules.add.md ~/.config/opencode/commands/rules/add.md
+ln -sfn ~/.local/share/rules/agents/opencode/rules.check.md ~/.config/opencode/commands/rules/check.md
 ```
 
-Then add `"instructions": ["~/development/rules/agents/opencode/embed.md"]` to
-`~/.config/opencode/opencode.json`. `rules init` prints both blocks with the
-expanded store path.
+Then add `"instructions": ["~/.local/share/rules/agents/opencode/embed.md"]`
+to `~/.config/opencode/opencode.json`. `rules init` prints both blocks
+with the expanded store path.
 
 ## Add a project
 
@@ -106,8 +107,8 @@ hook is chained, an empty hooks directory gets a symlink.
 
 1. `rules edit`
 2. Change `python.rules`. Keep one physical line per policy. Each policy line
-   starts with its permanent ID — the scope's first two letters capitalized plus
-   the next free number (`max + 1` in the two-letter pool); never renumber.
+   starts with its permanent ID (the scope's first two letters capitalized plus
+   the next free number in the two-letter pool). Never renumber.
    Keep `python.glossary` in sync with the symbols the policies use, in
    alphabetical order, one `name — explanation` line per symbol.
 3. `rules validate`
@@ -133,11 +134,11 @@ Two layers make the check stick:
   agent posts a `rules-check-report` covering all changed `.py` files.
 - The pre-commit checkpoint (`rules hook install`) blocks every commit in
   the project, from any agent or terminal, until `rules check-done`
-  records the check at the current policy content. `git commit
-  --no-verify` stays a deliberate bypass.
+  records the check at the current policy content. The `--no-verify`
+  flag of git stays a deliberate bypass.
 
 `rules validate` stays a store-internal check of the policy and glossary
-syntax only; it never scans project code.
+syntax only. It never scans project code.
 
 ## Tests
 

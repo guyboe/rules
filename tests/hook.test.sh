@@ -11,6 +11,14 @@ hook="$store_src/hooks/pre-commit"
 sandbox="$(mktemp -d /tmp/rules-hook-test-XXXXXX)"
 trap 'rm -rf "$sandbox"' EXIT
 
+# A `rules` shim on PATH that always runs the engine from the store source:
+# the hook finds the tool via `command -v rules`, and the test stays
+# hermetic against whatever is installed machine-wide.
+shim="$sandbox/bin"
+mkdir -p "$shim"
+printf '#!/usr/bin/env bash\nexec uv run --frozen --project "%s" rules "$@"\n' "$store_src" > "$shim/rules"
+chmod +x "$shim/rules"
+export PATH="$shim:$PATH"
 export RULES_DIR="$store_src"
 fail() { echo "FAIL: $1"; exit 1; }
 
@@ -27,10 +35,10 @@ make_repo() {
 }
 
 record() { # record <repo> — write a fresh marker from the staged set
-  (cd "$1" && "$store_src/bin/rules" check-done) > /dev/null
+  (cd "$1" && rules check-done) > /dev/null
 }
 
-fp() { "$store_src/bin/rules" fingerprint; }
+fp() { rules fingerprint; }
 
 # 1. no staged files passes
 repo="$(make_repo empty)"
@@ -55,7 +63,7 @@ grep -q -- "--no-verify" <<< "$out" || fail "block does not name the bypass"
 repo="$(make_repo stale)"
 echo x > "$repo/a.py"
 git -C "$repo" add a.py
-(cd "$repo" && "$store_src/bin/rules" check-done) > /dev/null
+(cd "$repo" && rules check-done) > /dev/null
 marker="$repo/$(git -C "$repo" rev-parse --git-path rules-check)"
 sed -i "1s/.*/000000000000/" "$marker"
 out="$(cd "$repo" && bash "$hook" 2>&1)" && fail "stale marker passed"

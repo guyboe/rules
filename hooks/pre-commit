@@ -10,13 +10,9 @@
 #   git commit again
 set -u
 
-store="${RULES_DIR:-$HOME/development/rules}"
-bin="$store/bin/rules"
-if [ ! -x "$bin" ]; then
-  bin="$(command -v rules 2>/dev/null || true)"
-fi
-if [ -z "${bin:-}" ] || [ ! -x "$bin" ]; then
-  echo "Rules policy checkpoint: the 'rules' tool is missing (looked in $store)." >&2
+bin="$(command -v rules 2>/dev/null || true)"
+if [ -z "$bin" ]; then
+  echo "Rules policy checkpoint: the 'rules' tool is missing." >&2
   echo "Say so and stop code work until the store is installed:" >&2
   echo "  curl -fsSL https://raw.githubusercontent.com/guyboe/rules/main/install.sh | bash" >&2
   exit 1

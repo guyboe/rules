@@ -49,13 +49,10 @@ export function pluginRoot(): string {
   }
 }
 
-export function rulesBin(root: string): string {
-  const candidate = join(root, "bin", "rules")
-  try {
-    return realpathSync(candidate)
-  } catch {
-    return "rules"
-  }
+export function rulesBin(): string {
+  // The CLI is a uv tool: a real launcher on PATH, never a store-relative
+  // path. The store is data; the launcher comes from `uv tool install`.
+  return "rules"
 }
 
 export function isCommitCommand(command: string): boolean {
@@ -157,13 +154,13 @@ const state = {
   verified: new Set<string>(),
 }
 
-async function runWake(root: string): Promise<string> {
-  const bin = rulesBin(pluginRoot())
+async function runWake(_root: string): Promise<string> {
+  const bin = rulesBin()
   let proc: ReturnType<typeof Bun.spawn>
   try {
     proc = Bun.spawn([bin, "wake"], { stdout: "pipe", stderr: "pipe" })
   } catch (e) {
-    return `Rules store NOT activated: cannot run ${bin} (${e instanceof Error ? e.message : e}). Say so and stop code work until the store is installed (install.sh links bin/rules onto PATH).`
+    return `Rules store NOT activated: cannot run ${bin} (${e instanceof Error ? e.message : e}). Say so and stop code work until the store is installed (install.sh puts the rules CLI on PATH).`
   }
   const [out, err, code] = await Promise.all([
     new Response(proc.stdout).text(),

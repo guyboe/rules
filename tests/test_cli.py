@@ -1,4 +1,4 @@
-"""Tests for bin/rules."""
+"""Tests for the rules CLI."""
 
 from __future__ import annotations
 
@@ -164,11 +164,12 @@ class TestUsage:
 
 
 class TestScriptMetadata:
-    def test_typer_version_is_pinned_in_the_script_header(self, store: Path) -> None:
-        header = (store / "bin" / "rules").read_text(encoding="utf-8")[:600]
-        assert "# /// script" in header
-        assert 'requires-python = ">=3.13"' in header
-        assert "typer==0.29.3" in header
+    def test_cli_is_a_uv_tool_entry_point(self, store: Path) -> None:
+        text = (store / "pyproject.toml").read_text(encoding="utf-8")
+        assert "[project.scripts]" in text
+        assert 'rules = "rules.cli:app"' in text
+        assert 'requires-python = ">=3.13"' in text
+        assert "typer==0.29.3" in text
 
 
 class TestPull:
@@ -187,7 +188,7 @@ class TestInit:
     def test_init_prints_install_block(self, store: Path) -> None:
         result = run(store, "init")
         assert result.returncode == 0
-        assert "ln -s" in result.stdout
+        assert "uv tool install" in result.stdout
         assert "rules wake" in result.stdout
         assert "AGENTS.md" in result.stdout
 
