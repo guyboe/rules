@@ -1,16 +1,8 @@
-# /// script
-# requires-python = ">=3.13"
-# dependencies = [
-#   "tree-sitter==0.27.0",
-#   "tree-sitter-python==0.25.0",
-#   "pyyaml==6.0.3",
-# ]
-# ///
 """Scan Python sources for the patterns the Rules policies name.
 
 `rules scan [--format text|json|yaml] TARGET...` (no target: the working
 tree) parses each *.py file with tree-sitter and runs one detector module
-per policy that has one: the module detectors/<ID>.py carries the pattern
+per policy that has one: the module rules_core/detectors/<ID>.py carries the pattern
 for policy <ID>.
 
 Findings are hints, not verdicts:
@@ -29,7 +21,6 @@ exist, 2 on usage or scanner errors.
 
 from __future__ import annotations
 
-import argparse
 import importlib.util
 import json
 import re
@@ -42,9 +33,8 @@ import tree_sitter_python
 import yaml
 from tree_sitter import Language, Parser
 
-ROOT = Path(__file__).resolve().parent
 POLICY = "python.rules"
-DETECTOR_DIR = "detectors"
+DETECTOR_DIR = Path("rules_core") / "detectors"
 POLICY_ID = re.compile(r"^([A-Z]{2}\d{4})\b", re.MULTILINE)
 SKIP_DIRS = frozenset({".venv", "venv", "node_modules", "__pycache__"})
 EXIT_ERROR = 2  # usage or scanner failure
@@ -200,21 +190,19 @@ def emit(payload: dict, data_format: str) -> None:
         print(yaml.safe_dump(payload, allow_unicode=True, sort_keys=False, width=YAML_WIDTH))
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("targets", nargs="*", type=Path, help="files or directories (default: the working tree)")
-    parser.add_argument("--format", choices=("text", "json", "yaml"), default="text")
-    args = parser.parse_args(argv)
-    if not (ROOT / POLICY).is_file():
-        return fail(f"rules not installed: {ROOT} needs {POLICY}")
-    ids = policy_ids(ROOT)
+def scan_store(store: Path, targets: list[Path], data_format: str) -> int:
+    if data_format not in ("text", "json", "yaml"):
+        return fail(f"invalid format {data_format!r}; choose text, json, or yaml")
+    if not (store / POLICY).is_file():
+        return fail(f"rules not installed: {store} needs {POLICY}")
+    ids = policy_ids(store)
     if not ids:
-        return fail(f"rules not installed: {ROOT / POLICY} has no policies")
-    loaded, automatic, errors = detectors(ROOT, ids)
+        return fail(f"rules not installed: {store / POLICY} has no policies")
+    loaded, automatic, errors = detectors(store, ids)
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return EXIT_ERROR
-    targets = args.targets or [Path.cwd()]
+    targets = targets or [Path.cwd()]
     files, missing = python_files(targets)
     if missing:
         return fail("scan target not found: " + ", ".join(str(path) for path in missing))
@@ -231,15 +219,15 @@ def main(argv: list[str] | None = None) -> int:
                 finding = Finding(str(file), line, rule_id, reason)
                 (confirmed if rule_id in automatic else candidate).append(finding)
     file_count = len(files)
-    if args.format == "text":
+    if data_format == "text":
         report(sort_findings(confirmed), sort_findings(candidate), loaded, automatic, ids, file_count)
     else:
         emit(
             report_payload(sort_findings(confirmed), sort_findings(candidate), loaded, automatic, ids, file_count),
-            args.format,
+            data_format,
         )
     return 1 if confirmed else 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(scan_store(Path(__file__).resolve().parent.parent, [], "text"))

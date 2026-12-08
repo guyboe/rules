@@ -13,17 +13,13 @@ import yaml
 pytestmark = pytest.mark.manual
 
 RULES_DIR = Path(__file__).resolve().parents[1]
-SCAN = RULES_DIR / "scan.py"
-DETECTORS = RULES_DIR / "detectors"
+DETECTORS = RULES_DIR / "rules_core" / "detectors"
+
+from conftest import run
 
 
 def scan(*targets: str | Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["uv", "run", "--no-project", str(SCAN), *[str(target) for target in targets]],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    return run(None, "scan", *[str(target) for target in targets])
 
 
 VIOLATIONS = '''\
@@ -285,20 +281,8 @@ class TestDetectorVerdicts:
 
 class TestOrphanDetector:
     def test_validate_rejects_orphan_detector(self, store: Path) -> None:
-        orphan = store / "detectors" / "ZZ9999.py"
+        orphan = store / "rules_core" / "detectors" / "ZZ9999.py"
         orphan.write_text("def detect(root):\n    return []\n", encoding="utf-8")
-        completed = subprocess.run(
-            [
-                "uv",
-                "run",
-                "--no-project",
-                str(store / "validate.py"),
-                str(store / "python.rules"),
-                str(store / "python.glossary"),
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        completed = run(store, "validate")
         assert completed.returncode == 1
         assert "detector has no policy with id ZZ9999" in completed.stderr

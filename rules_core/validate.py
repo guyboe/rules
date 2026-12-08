@@ -1,15 +1,7 @@
-#!/usr/bin/env python3
-# /// script
-# requires-python = ">=3.13"
-# dependencies = [
-#   "textx==4.4.0",
-# ]
-# ///
 """Validate Rules and glossary syntax (textX) and their consistency.
 
-Run standalone: uv run --no-project rules/validate.py (no textX in the
-project venv needed: uv builds an isolated env from the PEP 723 metadata
-above).
+Imported by bin/rules (`rules validate`); paths come from the caller,
+never from this module's location.
 """
 
 from __future__ import annotations
@@ -19,13 +11,6 @@ import sys
 from pathlib import Path
 
 from textx import TextXError, metamodel_from_file
-
-ROOT = Path(__file__).parent
-RULES_GRAMMAR = ROOT / "rules.tx"
-GLOSSARY_GRAMMAR = ROOT / "glossary.tx"
-DEFAULT_RULES = ROOT / "python.rules"
-DEFAULT_GLOSSARY = ROOT / "python.glossary"
-DETECTORS = ROOT / "detectors"
 
 
 def grammar_literals(rules: object, rule_name: str) -> list[str]:
@@ -219,32 +204,33 @@ def check_glossary(metamodel: object, path: Path) -> tuple[set[str], list[str]]:
     return set(glossary), errors
 
 
-def paths(files: list[Path]) -> tuple[list[Path], list[Path]]:
-    rules = [p for p in files if p.suffix == ".rules"] or [DEFAULT_RULES]
-    glossary = [p for p in files if p.suffix != ".rules"] or [DEFAULT_GLOSSARY]
+def paths(files: list[Path], store: Path) -> tuple[list[Path], list[Path]]:
+    rules = [p for p in files if p.suffix == ".rules"] or [store / "python.rules"]
+    glossary = [p for p in files if p.suffix != ".rules"] or [store / "python.glossary"]
     return rules, glossary
 
 
-def detector_errors(policy_ids: set[str]) -> list[str]:
+def detector_errors(policy_ids: set[str], detectors_dir: Path) -> list[str]:
     """Every detectors/*.py file must name an existing policy id."""
-    if not DETECTORS.is_dir():
+    if not detectors_dir.is_dir():
         return []
     errors: list[str] = []
-    for path in sorted(DETECTORS.glob("*.py")):
+    for path in sorted(detectors_dir.glob("*.py")):
         if path.stem not in policy_ids:
             errors.append(f"{path}: detector has no policy with id {path.stem}")
     return errors
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(store: Path, argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--grammar", type=Path, default=RULES_GRAMMAR, help="the rules grammar file")
+    parser.add_argument("--grammar", type=Path, default=store / "rules.tx", help="the rules grammar file")
     parser.add_argument("files", nargs="*", type=Path, help="*.rules files")
     args = parser.parse_args(argv)
-    rules_paths, glossary_paths = paths(args.files)
+    internal_check = not args.files
+    rules_paths, glossary_paths = paths(args.files, store)
     try:
         rules = metamodel_from_file(str(args.grammar), skipws=False)
-        glossary = metamodel_from_file(str(GLOSSARY_GRAMMAR), skipws=False)
+        glossary = metamodel_from_file(str(store / "glossary.tx"), skipws=False)
     except TextXError as exception:
         print(f"Invalid grammar: {exception}", file=sys.stderr)
         return 2
@@ -253,9 +239,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     used, defined, errors, ids = collect(rules, glossary, rules_paths, glossary_paths)
     glossary_path = glossary_paths[0]
-    if rules_paths[0] == DEFAULT_RULES:
+    if internal_check:
         # Store-internal check: probes into other stores skip the detectors.
-        errors.extend(detector_errors(ids))
+        errors.extend(detector_errors(ids, store / "rules_core" / "detectors"))
     for name in sorted(used - defined):
         errors.append(f"{glossary_path}: glossary entry missing for {name}")
     for name in sorted(defined - used):
@@ -289,4 +275,4 @@ def collect(
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(Path(__file__).resolve().parent.parent))

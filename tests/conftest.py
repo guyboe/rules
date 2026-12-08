@@ -26,8 +26,6 @@ def store(tmp_path: Path) -> Path:
         "rules.tx",
         "glossary.tx",
         "semantics.md",
-        "validate.py",
-        "scan.py",
         "agents/opencode/embed.md",
         "agents/opencode/rules.add.md",
         "agents/opencode/rules.check.md",
@@ -36,7 +34,12 @@ def store(tmp_path: Path) -> Path:
         path = target / name
         path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / name, path)
-    shutil.copytree(ROOT / "detectors", target / "detectors", dirs_exist_ok=True)
+    shutil.copytree(
+        ROOT / "rules_core",
+        target / "rules_core",
+        dirs_exist_ok=True,
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
     hook = target / "hooks" / "pre-commit"
     hook.chmod(0o755)
     (target / "bin" / "rules").chmod(0o755)

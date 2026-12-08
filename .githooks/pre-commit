@@ -11,4 +11,4 @@ checkpoint_status=$?
 # <<< rules checkpoint <<<
 
 cd "$(git rev-parse --show-toplevel)" || exit 1
-exec uv run --no-project validate.py python.rules python.glossary
+exec ./bin/rules validate

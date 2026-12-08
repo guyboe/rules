@@ -15,16 +15,14 @@ command at the start of a session.
 | `rules.tx` | The grammar of the policy language. |
 | `glossary.tx` | The grammar of the glossary language. |
 | `semantics.md` | How to read a rule, and the editing protocol. |
-| `validate.py` | Syntax and consistency check (textX, PEP 723). |
-| `scan.py` | Tree-sitter scanner behind `rules scan` (PEP 723). |
-| `detectors/` | One detector module per mechanical policy: the file name is the policy ID. |
+| `bin/rules` | The command line tool: a PEP 723 script (`typer==0.29.3`, textX, tree-sitter, PyYAML pinned in sources), run through uv. |
+| `rules_core/` | The CLI's Python modules: `validate.py` (syntax and consistency check, textX), `scan.py` (tree-sitter scanner behind `rules scan`), `detectors/` (one module per mechanical policy, named by its policy ID). |
 | `hooks/pre-commit` | The git checkpoint: blocks a commit until the policy check is recorded for the staged Python files. |
 | `agents/opencode/embed.md` | The paragraph for the OpenCode `instructions` entry. |
 | `agents/opencode/rules.add.md` | The template of the OpenCode `/rules/add` command. |
 | `agents/opencode/rules.check.md` | The template of the OpenCode `/rules/check` command: a policy pass over a repository or files, run before every commit. |
 | `agents/opencode/plugin.ts` | The OpenCode plugin: runs `rules wake` per session, gates `git commit` on a full rules-check-report over every changed `.py` file. |
 | `install.sh` | The `curl | bash` installer: store, `bin/rules`, hook, OpenCode commands and plugin. |
-| `bin/rules` | The command line tool: a PEP 723 script (`typer==0.29.3` pinned in sources), run through uv. |
 
 ## Commands
 
@@ -35,7 +33,7 @@ command at the start of a session.
 | `rules show <scope>` | Print the policies of one scope |
 | `rules show <target>` | Print the policies that name one target |
 | `rules show <ID>` | Print the policy with that ID, e.g. `EX0002` |
-| `rules get <file>` | Print `python.rules`, `python.glossary`, `rules.tx`, `glossary.tx`, `semantics.md`, `validate.py`, `agents/opencode/embed.md`, `agents/opencode/rules.add.md` |
+| `rules get <file>` | Print `python.rules`, `python.glossary`, `rules.tx`, `glossary.tx`, `semantics.md`, the `rules_core` modules, `agents/opencode/embed.md`, `agents/opencode/rules.add.md` |
 | `rules validate` | Check `python.rules` and `python.glossary` through `uv run --no-project` |
 | `rules scan` | Scan Python files for the mechanical policy patterns through `uv run --no-project`. `--format json` and `--format yaml` print the same data machine-readable |
 | `rules version` | Print the store commit and `clean` or `dirty` |
@@ -138,7 +136,7 @@ Two layers make the check stick:
   records the check at the current policy content. `git commit
   --no-verify` stays a deliberate bypass.
 
-`validate.py` stays a store-internal check of the policy and glossary
+`rules validate` stays a store-internal check of the policy and glossary
 syntax only; it never scans project code.
 
 ## Tests

@@ -167,7 +167,7 @@ class TestScriptMetadata:
     def test_typer_version_is_pinned_in_the_script_header(self, store: Path) -> None:
         header = (store / "bin" / "rules").read_text(encoding="utf-8")[:600]
         assert "# /// script" in header
-        assert 'requires-python = ">=3.11"' in header
+        assert 'requires-python = ">=3.13"' in header
         assert "typer==0.29.3" in header
 
 

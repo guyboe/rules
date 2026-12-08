@@ -1,4 +1,4 @@
-"""Tests for rules/validate.py PEP 723 metadata and python.rules content."""
+"""Tests for bin/rules validate command and python.rules content."""
 
 from __future__ import annotations
 
@@ -8,10 +8,12 @@ from pathlib import Path
 
 import pytest
 
+from conftest import run
+
 pytestmark = pytest.mark.manual
 
 RULES_DIR = Path(__file__).resolve().parents[1]
-VALIDATE = RULES_DIR / "validate.py"
+BIN_RULES = RULES_DIR / "bin" / "rules"
 
 
 def pep723_block(source: str) -> str | None:
@@ -20,40 +22,33 @@ def pep723_block(source: str) -> str | None:
 
 
 class TestPep723Metadata:
-    """rules/validate.py must carry its own dependency (textX) inline."""
+    """bin/rules carries every dependency inline, textX included."""
 
     def test_block_present(self) -> None:
-        assert pep723_block(VALIDATE.read_text(encoding="utf-8")), "PEP 723 script block missing"
+        assert pep723_block(BIN_RULES.read_text(encoding="utf-8")), "PEP 723 script block missing"
 
     def test_textx_pinned(self) -> None:
-        block = pep723_block(VALIDATE.read_text(encoding="utf-8"))
+        block = pep723_block(BIN_RULES.read_text(encoding="utf-8"))
         assert block and "textx==4.4.0" in block
 
     def test_requires_python(self) -> None:
-        block = pep723_block(VALIDATE.read_text(encoding="utf-8"))
+        block = pep723_block(BIN_RULES.read_text(encoding="utf-8"))
         assert block and 'requires-python = ">=3.13"' in block
 
     def test_docstring_mentions_uv_run(self) -> None:
-        header = VALIDATE.read_text(encoding="utf-8")[:400]
+        header = BIN_RULES.read_text(encoding="utf-8")[:400]
         assert "uv run" in header
 
 
 class TestUvRun:
-    """uv run executes the standalone validator without the project venv."""
+    """The CLI runs through uv; validate works without any project venv."""
 
     def test_validate_ok(self) -> None:
-        completed = subprocess.run(
-            [
-                "uv",
-                "run",
-                "--no-project",
-                str(VALIDATE),
-                str(RULES_DIR / "python.rules"),
-                str(RULES_DIR / "python.glossary"),
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
+        completed = run(
+            None,
+            "validate",
+            str(RULES_DIR / "python.rules"),
+            str(RULES_DIR / "python.glossary"),
         )
         assert completed.returncode == 0, completed.stderr
         assert "OK" in completed.stdout
@@ -123,24 +118,14 @@ class TestIdChecks:
 
 
 def validate(store: Path, grammar: Path | None = None) -> subprocess.CompletedProcess[str]:
-    command = [
-        "uv",
-        "run",
-        "--no-project",
-        str(VALIDATE),
-    ]
+    argv: list[str] = []
     if grammar is not None:
-        command += ["--grammar", str(grammar)]
-    command += [
+        argv += ["--grammar", str(grammar)]
+    argv += [
         str(store / "python.rules"),
         str(store / "python.glossary"),
     ]
-    return subprocess.run(
-        command,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    return run(store, "validate", *argv)
 
 
 class TestGlossaryFile:
@@ -236,11 +221,11 @@ def store_files(store: Path, rules: str, glossary: str = PROBE) -> Path:
 
 
 def validate_files(store: Path, *paths: Path, grammar: Path | None = None) -> subprocess.CompletedProcess[str]:
-    command = ["uv", "run", "--no-project", str(VALIDATE)]
+    argv: list[str] = []
     if grammar is not None:
-        command += ["--grammar", str(grammar)]
-    command += [str(path) for path in paths]
-    return subprocess.run(command, capture_output=True, text=True, check=False)
+        argv += ["--grammar", str(grammar)]
+    argv += [str(path) for path in paths]
+    return run(store, "validate", *argv)
 
 
 class TestStructureChecks:
