@@ -398,6 +398,20 @@ class TestHookInstall:
         run(store, "hook", "install", cwd=repo)
         assert existing.read_text(encoding="utf-8").count(">>> rules checkpoint >>>") == 1
 
+    def test_chain_runs_before_exec_in_the_existing_hook(self, tmp_path: Path, store: Path) -> None:
+        """exec replaces the process: a chain appended after it would never run."""
+        repo = make_repo(tmp_path)
+        existing = repo / ".git" / "hooks" / "pre-commit"
+        existing.parent.mkdir(parents=True, exist_ok=True)
+        existing.write_text("#!/bin/sh\necho keep\nexec other-hook\n", encoding="utf-8")
+        existing.chmod(0o755)
+        result = run(store, "hook", "install", cwd=repo)
+        assert result.returncode == 0, result.stderr
+        text = existing.read_text(encoding="utf-8")
+        assert text.index(">>> rules checkpoint >>>") < text.index("exec other-hook")
+        assert text.index("echo keep") > text.index("<<< rules checkpoint <<<")
+        assert text.startswith("#!/bin/sh\n")
+
     def test_precommit_framework_config_gains_a_local_entry(self, tmp_path: Path, store: Path) -> None:
         repo = make_repo(tmp_path)
         config = repo / ".pre-commit-config.yaml"
