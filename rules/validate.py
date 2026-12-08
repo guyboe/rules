@@ -241,7 +241,7 @@ def main(store: Path, argv: list[str] | None = None) -> int:
     glossary_path = glossary_paths[0]
     if internal_check:
         # Store-internal check: probes into other stores skip the detectors.
-        errors.extend(detector_errors(ids, store / "rules_core" / "detectors"))
+        errors.extend(detector_errors(ids, store / "rules" / "detectors"))
     for name in sorted(used - defined):
         errors.append(f"{glossary_path}: glossary entry missing for {name}")
     for name in sorted(defined - used):

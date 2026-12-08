@@ -2,7 +2,7 @@
 
 `rules scan [--format text|json|yaml] TARGET...` (no target: the working
 tree) parses each *.py file with tree-sitter and runs one detector module
-per policy that has one: the module rules_core/detectors/<ID>.py carries the pattern
+per policy that has one: the module rules/detectors/<ID>.py carries the pattern
 for policy <ID>.
 
 Findings are hints, not verdicts:
@@ -34,7 +34,7 @@ import yaml
 from tree_sitter import Language, Parser
 
 POLICY = "python.rules"
-DETECTOR_DIR = Path("rules_core") / "detectors"
+DETECTOR_DIR = Path("rules") / "detectors"
 POLICY_ID = re.compile(r"^([A-Z]{2}\d{4})\b", re.MULTILINE)
 SKIP_DIRS = frozenset({".venv", "venv", "node_modules", "__pycache__"})
 EXIT_ERROR = 2  # usage or scanner failure

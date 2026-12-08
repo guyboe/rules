@@ -14,7 +14,7 @@
   rules wake       print the active policy. Run first, every session.
   rules show [X]   list scopes, or print the policies of a scope or a target.
   rules get FILE   print a store file: python.rules, python.glossary,
-                   rules.tx, glossary.tx, semantics.md, rules_core files,
+                   rules.tx, glossary.tx, semantics.md, rules package files,
                    hooks/pre-commit, agents/opencode/embed.md,
                    agents/opencode/rules.add.md, agents/opencode/rules.check.md.
   rules validate   check python.rules and python.glossary syntax and
@@ -65,8 +65,8 @@ SERVED = (
     "rules.tx",
     "glossary.tx",
     "semantics.md",
-    "rules_core/validate.py",
-    "rules_core/scan.py",
+    "rules/validate.py",
+    "rules/scan.py",
     HOOK,
     "agents/opencode/embed.md",
     "agents/opencode/rules.add.md",
@@ -320,7 +320,7 @@ def validate(
     glossary = store / GLOSSARY
     if not policy.is_file() or not glossary.is_file():
         fail(f"rules not installed: {store} lacks {POLICY} and {GLOSSARY}; run rules init")
-    from rules_core import validate as validate_mod
+    from rules import validate as validate_mod
 
     argv: list[str] = []
     if grammar is not None:
@@ -335,7 +335,7 @@ def scan(
     format: str = typer.Option("text", "--format"),
 ) -> None:
     """Run the scanner; --format json|yaml prints the same data machine-readable."""
-    from rules_core import scan as scan_mod
+    from rules import scan as scan_mod
 
     raise typer.Exit(scan_mod.scan_store(store_path(), [Path(target) for target in (targets or [])], format))
 

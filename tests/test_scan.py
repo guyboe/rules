@@ -13,7 +13,7 @@ import yaml
 pytestmark = pytest.mark.manual
 
 RULES_DIR = Path(__file__).resolve().parents[1]
-DETECTORS = RULES_DIR / "rules_core" / "detectors"
+DETECTORS = RULES_DIR / "rules" / "detectors"
 
 from conftest import run
 
@@ -281,7 +281,7 @@ class TestDetectorVerdicts:
 
 class TestOrphanDetector:
     def test_validate_rejects_orphan_detector(self, store: Path) -> None:
-        orphan = store / "rules_core" / "detectors" / "ZZ9999.py"
+        orphan = store / "rules" / "detectors" / "ZZ9999.py"
         orphan.write_text("def detect(root):\n    return []\n", encoding="utf-8")
         completed = run(store, "validate")
         assert completed.returncode == 1

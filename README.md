@@ -16,7 +16,7 @@ command at the start of a session.
 | `glossary.tx` | The grammar of the glossary language. |
 | `semantics.md` | How to read a rule, and the editing protocol. |
 | `bin/rules` | The command line tool: a PEP 723 script (`typer==0.29.3`, textX, tree-sitter, PyYAML pinned in sources), run through uv. |
-| `rules_core/` | The CLI's Python modules: `validate.py` (syntax and consistency check, textX), `scan.py` (tree-sitter scanner behind `rules scan`), `detectors/` (one module per mechanical policy, named by its policy ID). |
+| `rules/` | The CLI's Python modules: `validate.py` (syntax and consistency check, textX), `scan.py` (tree-sitter scanner behind `rules scan`), `detectors/` (one module per mechanical policy, named by its policy ID). |
 | `hooks/pre-commit` | The git checkpoint: blocks a commit until the policy check is recorded for the staged Python files. |
 | `agents/opencode/embed.md` | The paragraph for the OpenCode `instructions` entry. |
 | `agents/opencode/rules.add.md` | The template of the OpenCode `/rules/add` command. |
@@ -33,9 +33,9 @@ command at the start of a session.
 | `rules show <scope>` | Print the policies of one scope |
 | `rules show <target>` | Print the policies that name one target |
 | `rules show <ID>` | Print the policy with that ID, e.g. `EX0002` |
-| `rules get <file>` | Print `python.rules`, `python.glossary`, `rules.tx`, `glossary.tx`, `semantics.md`, the `rules_core` modules, `agents/opencode/embed.md`, `agents/opencode/rules.add.md` |
-| `rules validate` | Check `python.rules` and `python.glossary` through `uv run --no-project` |
-| `rules scan` | Scan Python files for the mechanical policy patterns through `uv run --no-project`. `--format json` and `--format yaml` print the same data machine-readable |
+| `rules get <file>` | Print `python.rules`, `python.glossary`, `rules.tx`, `glossary.tx`, `semantics.md`, the `rules` modules, `agents/opencode/embed.md`, `agents/opencode/rules.add.md` |
+| `rules validate` | Check `python.rules` and `python.glossary` syntax and consistency (textX) |
+| `rules scan` | Scan Python files for the mechanical policy patterns. `--format json` and `--format yaml` print the same data machine-readable |
 | `rules version` | Print the store commit and `clean` or `dirty` |
 | `rules pull` | Update the store: `git pull --ff-only` |
 | `rules edit` | Open the store in `$EDITOR` |

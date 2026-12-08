@@ -35,8 +35,8 @@ def store(tmp_path: Path) -> Path:
         path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / name, path)
     shutil.copytree(
-        ROOT / "rules_core",
-        target / "rules_core",
+        ROOT / "rules",
+        target / "rules",
         dirs_exist_ok=True,
         ignore=shutil.ignore_patterns("__pycache__"),
     )
