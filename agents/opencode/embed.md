@@ -17,11 +17,11 @@ the store version too, so a stale store is visible.
 
 ### While working: follow it, and check it before every commit (mandatory)
 
-Follow the active policy when writing or refactoring code.
+When you write or refactor code, follow the active policy.
 
 Before every commit run the policy check on the files the commit touches.
-The check is an agent reading the policy, not an external linter: OpenCode
-runs the `/rules/check` command; a bare agent runs `rules check` and
+The check is an agent reading the policy, not an external linter. OpenCode
+runs the `/rules/check` command. A bare agent runs `rules check` and
 follows the printed prompt over the same target. Fix or report every
 finding before committing.
 
@@ -32,18 +32,19 @@ project with `rules hook install`.
 
 ### When you need a rule explained: read the store
 
-`rules show` lists scopes with their policy counts; `rules show
-<scope|target|ID>` prints one scope's policies, the policies naming one
-target, or one policy by its permanent ID.
+`rules show` lists scopes with their policy counts. `rules show
+<scope|target|ID>` prints one scope's policies, the policies that name
+one target, or one policy by its permanent ID.
 
 For the grammar use `rules get rules.tx`, for symbol explanations
 `rules get python.glossary`, for interpretation `rules get semantics.md`.
 
 ### When the policy must change: only on request, only in the store
 
-Edit it only when the user explicitly requests a persistent rule change,
-and only in the store. Never persist incidental coding discussion, and
-never copy policy files into the project.
+When the user explicitly requests a persistent rule change, edit the
+policy in the store. Never edit it for another reason. Never persist
+incidental coding discussion, and never copy policy files into the
+project.
 
 Keep one rule per line, and reuse existing scopes and targets. Start every
 rule line with its permanent ID, never renumber. Keep `python.glossary` in
